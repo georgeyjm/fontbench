@@ -7,7 +7,7 @@ The target is a corpus font (by font_id), or any font file. References come from
 from each other design family, the master closest in darkness.
 
     python experiments/validation/deviations.py "OPPOSans Regular"
-    python experiments/validation/deviations.py --font ../glyphs/书宋.glyphs --master Regular
+    python experiments/validation/deviations.py --font "../Glyphs Files/书宋.glyphs" --master Regular
 
 Writes output/validation/deviations/<font_id>.html, and a .csv of every glyph's deviation and the predicted
 coverage of characters the font does not have.
@@ -32,6 +32,8 @@ from validate import MODELS, NORMALIZATIONS
 
 OUTPUT = REPO / 'output' / 'validation' / 'deviations'
 NEIGHBORS = 5
+# Fewer glyphs with reference positions than this, and --model auto uses spline k3 instead of k5
+SMALL_FONT = 100
 
 
 def main():
@@ -41,7 +43,8 @@ def main():
     refs = reference_fonts(target, corpus, max_darkness_ratio=args.max_darkness_ratio or None)
     reference = fb.build_reference([f.measurement for f in refs],
                                    fb.ReferenceSettings(normalization=args.normalization))
-    comparison = fb.compare(target.measurement, reference, **MODELS[args.model])
+    n_glyphs = len(target.measurement.by_char.keys() & reference.by_char.keys())
+    comparison = fb.compare(target.measurement, reference, **MODELS[choose_model(args.model, n_glyphs)])
     deviations = sorted(comparison.deviations.values(), key=lambda d: d.score)
 
     OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -55,6 +58,17 @@ def main():
     path = OUTPUT / f'{stem}.html'
     path.write_text(page, encoding='utf-8')
     print(f'Wrote {path}')
+
+
+def choose_model(requested: str, n_glyphs: int) -> str:
+    '''
+    'auto' picks spline k3 below SMALL_FONT glyphs and spline k5 otherwise. In learning_curve.py, k5 overfits
+    slightly when fitted on about 50 glyphs (2.47% held-out error vs 2.41% for k3; dark tail 3.26% vs 3.04%),
+    and the two are equal from 100–300 glyphs on.
+    '''
+    if requested != 'auto':
+        return requested
+    return 'spline k3' if n_glyphs < SMALL_FONT else 'spline k5'
 
 
 def load_target(args, corpus: list[CorpusFont]) -> tuple[CorpusFont, fb.Font]:
@@ -146,7 +160,7 @@ svg .ink {{ fill: var(--ink); }} svg .frame {{ fill: none; stroke: var(--frame);
 <h1>{html.escape(target.font_id)}</h1>
 <div class="meta">
   {len(deviations)} glyphs compared, {flagged} beyond ±3σ (σ = {comparison.residual_scale:.4f} coverage).
-  Positions: {args.normalization}; tone curve: {html.escape(args.model)}. {len(comparison.predictions)} characters predicted but not in the font.<br>
+  Positions: {args.normalization}; tone curve: {describe_curve(curve)}. {len(comparison.predictions)} characters predicted but not in the font.<br>
   References ({len(refs)}, {f'within {args.max_darkness_ratio:g}× darkness' if args.max_darkness_ratio else 'no darkness limit'}): {reference_list}
 </div>
 {plot_svg(deviations, curve)}
@@ -157,6 +171,10 @@ svg .ink {{ fill: var(--ink); }} svg .frame {{ fill: none; stroke: var(--frame);
 </body>
 </html>
 '''
+
+
+def describe_curve(curve: fb.ToneCurve) -> str:
+    return 'linear' if curve.model == 'linear' else f'{curve.model} k{len(curve.knots)}'
 
 
 def glyph_svg(glyph: fb.Glyph | None) -> str:
@@ -210,7 +228,8 @@ def parse_args():
     parser.add_argument('--master', help='Master of --font (default: its default master)')
     parser.add_argument('--font-number', type=int, help='Font in a TTC/OTC collection')
     parser.add_argument('--exclude-group', help='With --font, a corpus design family to leave out of the references')
-    parser.add_argument('--model', default='spline k5', choices=list(MODELS))
+    parser.add_argument('--model', default='auto', choices=['auto', *MODELS],
+                        help=f'Tone curve (default: auto, spline k3 below {SMALL_FONT} glyphs, else spline k5)')
     parser.add_argument('--normalization', default='robust_z', choices=NORMALIZATIONS)
     parser.add_argument('--max-darkness-ratio', type=float, default=1.5,
                         help='Leave out references more than this factor darker or lighter than the target; 0 for '
