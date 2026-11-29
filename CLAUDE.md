@@ -19,51 +19,56 @@ counts are kept as a descriptive field and for analysis only.
 ```
 fontbench/         The library. See below.
 experiments/
-  grayscale/
-    measure.py               Measuring CLI (see Running)
-    Grayscale Analysis.ipynb Plots of earlier grayscale data (see Earlier experiments)
-    data/                    Earlier grayscale measurements, in the old JSONL format
-  sidebearings/
-    树枝笔画标签综合.xlsx, char-labels.json   Hand-labelled outermost strokes (see Earlier experiments)
   validation/                Phase 4: validating reference grayscale on the 黑体 corpus (see Validation)
     corpus.py                Font list grouped by design family; measurement cache in data/ (gitignored)
     validate.py              Normalization, tone-curve and reference-choice comparisons → output/validation/
     deviations.py            HTML page of one font's most-flagged glyphs, for checking by eye
     weight_bias.py           Reference darkness limits vs stroke-related bias, light/mid/heavy targets
+    weight_aware.py          Experiment: references interpolated to the target's darkness (not in the pipeline)
+    learning_curve.py        Prediction error vs number and choice of seed glyphs, per tone-curve model
   strokes/
     export_strokes.py        Stroke count per character of a charset (9169, tgh levels or a text file) → CSV/XLSX
 tools/
   build_stroke_tables.py   Builds fontbench/data/stroke_counts.pickle from Unihan
-glyphs/            Glyphs source files (gitignored)
+PIPELINE.md        Briefing for another agent: the pipeline, methods, findings and decisions, in summary
 ```
 
-Reference fonts live outside the repo, in the parent folder: `../各种黑体大全/` (黑体 references, mostly in
-`字体/`) and `../Fonts/`.
+Outside the repo, in the parent folder:
+- `../各种黑体大全/` (黑体 references, mostly in `字体/`) and `../Fonts/`: reference fonts.
+- `../Glyphs Files/`: Glyphs sources, e.g. `书宋.glyphs`, `OPPO Sans 4.0.glyphs` and the 3type 9169 files.
+- `../fontbench (backup)/`: the previous library and the old experiments (see Earlier experiments).
+
+`.gitignore` also ignores `glyphs/`, `*.glyphs`, `*.xlsx`, `*.numbers`, `*.pages`, `data/` and `output/`.
 
 ## Earlier experiments
 
-The library was rewritten from scratch. The scripts below were written against the previous library and have
-been deleted; they are in git history and in `../fontbench (backup)`. What they did:
+The library was rewritten from scratch. The old experiments were written against the previous library and were
+deleted from the repo in commit 5478992 ("Reorganize files and remove all old experiment scripts"). This includes
+`experiments/grayscale/` (with the newer measuring CLI `measure.py` and the analysis notebook) and
+`experiments/sidebearings/`. They are in git history and in `../fontbench (backup)/experiments/`. What they did:
 
 - **Grayscale measurement** (`grayscale/main.py`): measured every glyph in every master of a `.glyphs` file
   (offering to cache the parsed `GSFont` as a pickle) or a TTF/OTF. It wrote JSONL rows of
   `{id, string, unicode, grayscale: {master: value}}`, which is the format of `grayscale/data/*.jsonl`. Grayscale
-  was first measured by rasterizing with pyvips, then from outlines. `measure.py` replaces it.
+  was first measured by rasterizing with pyvips, then from outlines. `grayscale/measure.py` replaced it: a CLI on
+  top of the current library that wrote `.jsonl` (one row per character and master) or `.pickle` (a list of
+  `FontMeasurement`). It was deleted too, and there is no measuring CLI in the repo now (see Running).
 - **Consistency checks** (`grayscale/tests.py`, `grayscale/compare-ttf-glyphs.py`): checked the outline
   ("integration") grayscale against the raster one (to within 1e-2), and a TTF against its Glyphs source (to
   within 1%). Three OPPO Sans 4.0 glyphs still disagreed and were set aside: `aringacute`, `uni2043` and
   `uniFE19`, the last fixed by measuring height from the font's vertical metrics instead of `vertWidth`.
-  `aringacute.svg`, `uni2043.svg` and `uniFE19.svg` in the repo root are from that investigation.
-- **Grayscale analysis** (`Grayscale Analysis.ipynb`, kept): filters to Hanzi, plots glyphs sorted by grayscale,
-  their histogram, and comparisons between fonts. The sorted-grayscale curve has much the same shape in every
-  font tested, which is what the tone-curve models describe.
+  `aringacute.svg`, `uni2043.svg` and `uniFE19.svg` in the backup's root are from that investigation.
+- **Grayscale analysis** (`grayscale/Grayscale Analysis.ipynb`, with its data in `grayscale/data/`): filters to
+  Hanzi, plots glyphs sorted by grayscale, their histogram, and comparisons between fonts. The sorted-grayscale
+  curve has much the same shape in every font tested, which is what the tone-curve models describe.
 - **Sidebearings and outermost "branch" strokes** (`sidebearings/`): on the 3type 9169 Glyphs file (ExtraLight,
   Regular and Heavy masters), it read each glyph's four sidebearings from its bounds, with the top and bottom
   measured from descender and ascender. It found the outermost strokes in each direction (on-curve nodes tied
   at the extreme coordinate, with adjacent ones merged into one stroke) and their extent along that edge. The
-  results were joined with hand labels of which stroke type sits on each side (树枝笔画, from the xlsx, turned
-  into `char-labels.json`) and exported to a multi-sheet Excel workbook. It also compared how stable the
-  sidebearing rankings are across weights with Kendall's τ, over all characters and over random batches.
+  results were joined with hand labels of which stroke type sits on each side (树枝笔画, from
+  `树枝笔画标签综合.xlsx`, turned into `char-labels.json`; both in the backup) and exported to a multi-sheet Excel
+  workbook. It also compared how stable the sidebearing rankings are across weights with Kendall's τ, over all
+  characters and over random batches.
 
 ## The library
 
@@ -150,30 +155,33 @@ committed, because its source font files are not in the repo.
 ## Running
 
 uv-managed, Python 3.13. The project is installed into `.venv` in editable mode, which records the repo's
-absolute path; if the repo folder moves, reinstall with `uv pip install -e . --no-deps`. Use the project venv:
+absolute path; if the repo folder moves, reinstall with `uv pip install -e . --no-deps`. Use the project venv,
+`.venv/bin/python`.
 
-```bash
-.venv/bin/python experiments/grayscale/measure.py ../各种黑体大全/字体/*.otf --master Regular -o regular.pickle
-```
+There is no measuring CLI in the repo. Measure from Python with `fb.measure_font(fb.open_font(path), master)`,
+which accepts `.glyphs` files, parsed `GSFont`s and compiled fonts. deviations.py `--font` also measures any font
+file. A copy of the old CLI is in `../fontbench (backup)/experiments/grayscale/measure.py`.
 
-`measure.py` writes `.jsonl` (one row per character and master) or `.pickle` (a list of `FontMeasurement`), and
-accepts `.glyphs` files, pickled `GSFont`s (to skip slow parsing) and compiled fonts.
-
-Validation (phase 4):
+Scripts:
 
 ```bash
 .venv/bin/python experiments/validation/corpus.py      # measure the corpus once (~3 min), cached
 .venv/bin/python experiments/validation/validate.py    # all sections (~4 min); --sections 1 2 3 4
 .venv/bin/python experiments/validation/deviations.py "OPPOSans Regular"
-.venv/bin/python experiments/validation/deviations.py --font glyphs/书宋.glyphs --master Regular
+.venv/bin/python experiments/validation/deviations.py --font "../Glyphs Files/书宋.glyphs" --master Regular
+.venv/bin/python experiments/validation/weight_bias.py   # ~1 min
+.venv/bin/python experiments/validation/weight_aware.py  # ~1 min, standalone experiment
+.venv/bin/python experiments/validation/learning_curve.py  # ~1 min
+.venv/bin/python experiments/strokes/export_strokes.py 9169 --format xlsx
 ```
 
 ## Validation
 
-The corpus is 87 SC masters in 37 design families from `../各种黑体大全`, from about 0.10 median coverage (苹方
-极细) to 0.59 (兰亭黑 Heavy). Two TC fonts are measured but kept out of SC references. A target is only compared
+The corpus is 87 SC masters in 37 design families from `../各种黑体大全`, from 0.083 median coverage (华康青花黑
+W1) to 0.593 (兰亭黑 Heavy). Two TC fonts are measured but kept out of SC references. A target is only compared
 with references from other design families: by default, the master of each family closest to it in darkness,
-if it is within 1.5× of the target's darkness (see Weight bias).
+if it is within 1.5× of the target's darkness (see Weight bias). Darkness is compared on the characters both
+fonts have (see Darkness for partial fonts).
 Errors are mean absolute errors on held-out glyphs, as % of the target's median coverage, with the median taken
 over targets.
 
@@ -226,6 +234,49 @@ Findings (2026-11-25):
     `max_darkness_ratio=None` for their baselines, so the numbers recorded above still reproduce. Regenerating
     all 87 pages cut flags from 7,930 to 7,060: IBM Plex Thin 426 → 132, 苹方极细 388 → 130. A few fonts gained
     flags, most of all iLiHei (261 → 308) and the 细等线 fonts (about +34).
+- **Darkness for partial fonts** (2026-11-28): a font's own median coverage over the level-1 characters it has
+  is biased for a WIP font, because early glyphs lean simple. Simulated on complete fonts, 300 simple-leaning
+  glyphs (mean 7 strokes) read about 12% too light, and the 300 simplest (mean 4) 27% too light, enough to make
+  苹方中粗 look like a Regular. A random 300 is unbiased.
+  - **Decision:** `reference_fonts` now compares darkness with `corpus.relative_darkness`: the median, over the
+    characters both fonts have, of the per-character log coverage ratio. Mean, median, geometric mean and ratio of
+    medians were all unbiased on partial fonts, with similar typical errors (1.3–1.8% for simple-leaning, about
+    3.8% for the simplest 300; this remainder is the real dependence of the ratio on complexity). The median was
+    best on complete fonts. 苹方中粗 with its 300 simplest glyphs now gets 20 references at 0.31–0.44 darkness
+    (the full font: 21), instead of 32 at 0.24–0.40.
+  - For complete fonts, it swaps a few masters that were almost equally close (39 of 87 reference sets at
+    1.5×). validate.py and weight_bias.py results change by at most 0.02 points, so the numbers above stand.
+- **Weight-aware reference** (`weight_aware.py`, standalone experiment, not used by the pipeline): each other
+  family's normalized values are interpolated in log darkness between its masters bracketing the target, or else
+  its closest master is used, weighted by exp(−(log distance / h)² / 2), then pooled by weighted median.
+  - Interpolation alone changes nothing (same numbers as no limit). Very light and heavy targets have only about
+    4 and 3 bracketing families out of 36, and the rest still dominate the median. This is the data limitation.
+  - The weighting is a soft window. h = log 1.25 behaves like the hard 1.5× window: effective 13.2 families vs
+    13.1 for light targets, dense bias −0.65% vs −0.94%, dense error 3.24% vs 3.34%, L1 → L2–3 2.40% vs 2.42%.
+    h = log 1.5 keeps more families (23.9) but leaves more bias (−1.36%).
+  - The weight-aware reference isn't clearly better than the 1.5× window, so it stays an experiment.
+- **Seed-set learning curve** (`learning_curve.py`, 2026-11-28): every SC master as a font in progress, with N
+  seed glyphs from level 1 (random, simple-leaning ∝ 1/strokes², or spread evenly over reference position),
+  predicting the same test glyphs (those outside level 1). Results are medians over targets.
+  - The linear model is "the references' shape, shifted and scaled". Positions are the median of the
+    references' robust_z values, so the references' average curve against them is a straight line (slopes
+    0.96–1.03). A fixed curve per weight class is therefore the linear model on darkness-matched references.
+  - The curve is cheap to learn. Spline k3 with random seeds: 2.41% at N = 50, 2.33% at 100, 2.29% at 300,
+    2.28% at 1000. Most of the remaining ~2.3% is glyph-level design, which no curve removes.
+  - Fonts do need their own tail shape. Linear stays at about 3.1% on the dark tail whatever N is, while
+    splines reach about 2.8% by N = 300. Heavy fonts need it most: at N = 300 (simple-leaning), linear gives
+    3.12% overall vs 2.09% for k3.
+  - Knots: k5 overfits slightly below about 100 glyphs (N = 50 random: 2.47% vs 2.41% for k3; dark tail 3.26% vs
+    3.04%). From N = 300 on, k3 and k5 are equal. **Decision (2026-11-30):** deviations.py's default
+    `--model auto` uses spline k3 when the font has fewer than 100 glyphs with reference positions, and spline
+    k5 otherwise. Each page names the curve it used. The library default (`fit_tone_curve`, knots=5) is
+    unchanged.
+  - Simple-leaning seeds (mean 7 strokes at N = 300) hurt the linear model (2.54% vs 2.33%) but barely hurt the
+    splines (k5 2.32% vs 2.30%). The feared extrapolation failure in the dark tail doesn't happen: k5's dark
+    tail is 2.97% vs 2.90% with random seeds. Spreading seeds evenly gives no clear gain over random.
+  - Starting from the references' curve and learning gradually (a k5 spline shrunk toward linear by a fixed
+    penalty worth 300 or 1000 glyphs) is never better than plain k3. The font's own shape is learned too fast
+    for a prior to help.
 
 ## Status
 
