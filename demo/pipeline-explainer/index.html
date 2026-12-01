@@ -1,0 +1,1398 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FontBench 流程</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (~66ch) with figures that break out wider; a sticky step rail tracks the seven pipeline steps.
+   Type: Source Han Sans SC (subset, embedded from fonts.css) for all text; IBM Plex Mono for numbers and code.
+   Palette: cool proof-paper neutrals, ink for glyphs and curves, proofreader's vermilion for "darker / selected", blue for "lighter". */
+:root {
+  --paper: #f3f4f6;
+  --panel: #ffffff;
+  --ink: #15171b;
+  --ink-2: #565c66;
+  --ink-3: #9a9fa8;
+  --rule: #dcdfe4;
+  --accent: #cf3c1c;
+  --accent-soft: rgba(207, 60, 28, 0.11);
+  --cool: #2560c4;
+  --cool-soft: rgba(37, 96, 196, 0.11);
+  --font-body: "Source Han Sans SC Web", "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+  --font-display: "Source Han Sans SC Web", "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Source Han Sans SC Web", "Source Han Sans SC", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-cjk: "Source Han Sans SC Web", "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+  --col: 42rem;
+  --wide: 68rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #101215; --panel: #181b1f; --ink: #ebe9e5; --ink-2: #a5a9b0; --ink-3: #686d75; --rule: #2a2e34;
+    --accent: #ff6b47; --accent-soft: rgba(255, 107, 71, 0.15); --cool: #6f9dff; --cool-soft: rgba(111, 157, 255, 0.16);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #101215; --panel: #181b1f; --ink: #ebe9e5; --ink-2: #a5a9b0; --ink-3: #686d75; --rule: #2a2e34;
+  --accent: #ff6b47; --accent-soft: rgba(255, 107, 71, 0.15); --cool: #6f9dff; --cool-soft: rgba(111, 157, 255, 0.16);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--paper); color: var(--ink);
+  font: 400 1.0625rem/1.8 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  -webkit-font-smoothing: antialiased;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--paper); }
+
+.col { max-width: var(--col); margin-inline: auto; }
+.wide { max-width: var(--wide); margin-inline: auto; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.3; }
+h1 { font-size: clamp(2.3rem, 6vw, 3.9rem); font-weight: 700; letter-spacing: 0.01em; }
+h2 { font-size: clamp(1.9rem, 4vw, 2.6rem); font-weight: 700; letter-spacing: 0.01em; }
+h3 { font-size: 1.25rem; font-weight: 600; }
+p { margin: 0; }
+.prose { display: grid; gap: 1rem; }
+.lead { font-size: 1.2rem; line-height: 1.6; color: var(--ink); }
+.muted { color: var(--ink-2); }
+.eyebrow { font: 500 0.78rem/1.2 var(--font-mono); letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-2); }
+.cjk { font-family: var(--font-cjk); }
+.num, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+b, strong { font-weight: 600; }
+a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+/* Rail */
+.rail {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))) calc(-1 * max(16px, env(safe-area-inset-right, 0px)));
+  padding: 0.55rem max(16px, env(safe-area-inset-right, 0px)) 0.55rem max(16px, env(safe-area-inset-left, 0px));
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--rule);
+}
+.rail ol { list-style: none; margin: 0 auto; padding: 0; display: flex; gap: 0.25rem; max-width: var(--wide); overflow-x: auto; scrollbar-width: none; }
+.rail ol::-webkit-scrollbar { display: none; }
+.rail a {
+  display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; text-decoration: none;
+  font: 500 0.8rem/1 var(--font-body); color: var(--ink-2); padding: 0.45rem 0.6rem; border-radius: 999px;
+  transition: background 0.2s, color 0.2s;
+}
+.rail a .n { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-3); }
+.rail a:hover { color: var(--ink); background: var(--rule); }
+.rail a.on { color: var(--panel); background: var(--ink); }
+.rail a.on .n { color: var(--panel); opacity: 0.7; }
+
+/* Hero */
+.hero { padding-block: 3.5rem 2.5rem; display: grid; gap: 1.5rem; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.strip-wrap { margin-top: 1rem; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 1.2rem 1rem 0.9rem; position: relative; overflow: hidden; }
+.strip { display: grid; grid-template-columns: repeat(36, minmax(0, 1fr)); gap: 2px; position: relative; }
+@media (max-width: 760px) { .strip { grid-template-columns: repeat(18, minmax(0, 1fr)); row-gap: 8px; } }
+.strip .g { aspect-ratio: 1; position: relative; cursor: default; }
+.strip .g svg { width: 100%; height: 100%; display: block; }
+.strip .g path { fill: var(--ink); transition: fill 0.25s; }
+.strip .g:hover path { fill: var(--accent); }
+.strip-scan { position: absolute; top: 0; bottom: 0; width: 18%; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent-soft), transparent); transform: translateX(-100%); }
+.strip-axis { display: flex; justify-content: space-between; margin-top: 0.7rem; font: 400 0.75rem/1.3 var(--font-mono); color: var(--ink-2); }
+.strip-axis .bar { flex: 1; height: 1px; background: linear-gradient(90deg, var(--rule), var(--ink-2)); margin: 0.55rem 0.8rem 0; }
+.strip-tip { min-height: 1.3em; font: 400 0.8rem/1.3 var(--font-mono); color: var(--ink-2); margin-top: 0.3rem; }
+
+.outputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.outputs > div { border-top: 2px solid var(--ink); padding-top: 0.8rem; display: grid; gap: 0.35rem; }
+.outputs h3 { font-size: 1.05rem; }
+.outputs p { color: var(--ink-2); font-size: 0.97rem; }
+
+/* Overview flow */
+.flow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; position: relative; margin-top: 0.5rem; }
+.flow a { text-decoration: none; display: grid; gap: 0.35rem; padding: 0.9rem 0.6rem 0.8rem; position: relative; border-radius: 8px; transition: background 0.2s; }
+.flow a:hover { background: var(--panel); }
+.flow .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper); position: relative; z-index: 1; }
+.flow .t { font: 600 1rem/1.2 var(--font-display); }
+.flow .d { font-size: 0.82rem; line-height: 1.4; color: var(--ink-2); }
+.flow .who { font: 500 0.68rem/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.flow .who.ref { color: var(--cool); }
+.flow .who.tgt { color: var(--accent); }
+.flow-line { position: absolute; left: calc(0.6rem + 7px); right: calc(14.28% - 0.6rem - 7px); top: calc(0.9rem + 6px); height: 2px; background: var(--rule); overflow: hidden; }
+.flow-line i { position: absolute; top: 0; left: 0; width: 60px; height: 2px; background: linear-gradient(90deg, transparent, var(--accent)); animation: travel 4.5s linear infinite; }
+@keyframes travel { from { transform: translateX(-60px); } to { transform: translateX(var(--flow-w, 900px)); } }
+@media (prefers-reduced-motion: reduce) { .flow-line i { animation: none; display: none; } .strip-scan { display: none; } }
+@media (max-width: 760px) {
+  .flow { grid-template-columns: 1fr; }
+  .flow a { grid-template-columns: 14px 1fr; column-gap: 0.8rem; padding: 0.55rem 0.3rem; }
+  .flow a > :not(.dot) { grid-column: 2; }
+  .flow .dot { grid-row: 1 / span 3; margin-top: 0.15rem; }
+  .flow-line { left: calc(0.3rem + 6px); right: auto; top: 1rem; bottom: 1rem; width: 2px; height: auto; }
+  .flow-line i { display: none; }
+}
+
+/* Sections */
+section.step { padding-block: 4.5rem 1rem; display: grid; gap: 1.6rem; }
+.step-head { display: grid; gap: 0.6rem; }
+.step-head .eyebrow b { color: var(--accent); font-weight: 500; }
+.rules { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; counter-reset: r; }
+.rules li { counter-increment: r; display: grid; grid-template-columns: 2rem 1fr; gap: 0.6rem; align-items: baseline; }
+.rules li::before { content: counter(r); font: 500 0.85rem/1 var(--font-mono); color: var(--accent); border: 1.5px solid var(--accent); border-radius: 50%; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; }
+.formula { font: 400 1rem/1.5 var(--font-mono); background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 0.9rem 1.1rem; overflow-x: auto; }
+.formula .k { color: var(--accent); }
+.aside { border-left: 2px solid var(--rule); padding-left: 1rem; color: var(--ink-2); font-size: 0.95rem; display: grid; gap: 0.5rem; }
+.aside h3 { font-size: 1rem; color: var(--ink); }
+
+/* Figures */
+figure.fig { margin: 0; background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 1.1rem 1.1rem 0.9rem; display: grid; gap: 0.9rem; min-width: 0; }
+figure.fig figcaption { font-size: 0.85rem; color: var(--ink-2); line-height: 1.5; }
+.fig-head { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; justify-content: space-between; }
+.fig-title { font: 600 0.95rem/1.3 var(--font-body); }
+.chart { width: 100%; min-width: 0; position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font-family: var(--font-mono); font-size: 11px; fill: var(--ink-2); }
+.chart .cjk-t { font-family: var(--font-cjk); }
+.chart .axis line, .chart .grid line { stroke: var(--rule); }
+.chart .axis path { stroke: var(--ink-3); }
+
+.controls { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; }
+.seg { display: inline-flex; background: var(--paper); border: 1px solid var(--rule); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg button { font: 500 0.82rem/1 var(--font-body); color: var(--ink-2); background: transparent; border: 0; border-radius: 999px; padding: 0.5rem 0.8rem; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.seg button .cjk { font-size: 1rem; }
+.ctl-label { font: 500 0.72rem/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.slider { display: flex; align-items: center; gap: 0.7rem; flex: 1 1 16rem; min-width: 0; }
+input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.readout { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; font-size: 0.88rem; color: var(--ink-2); }
+.readout b { color: var(--ink); font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.8rem; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.legend i.dot { width: 8px; height: 8px; border-radius: 50%; }
+
+/* Measure cards */
+.glyph-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.8rem; }
+@media (max-width: 560px) { .glyph-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.gcard { display: grid; gap: 0.45rem; }
+.gcard .gbox { aspect-ratio: 1; background: var(--paper); border-radius: 6px; padding: 6%; }
+.gcard svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.gcard .frame { fill: none; stroke: var(--ink-3); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.gcard path { fill: var(--ink); }
+.gcard .cov { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; font: 500 1rem/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.gcard .sw { width: 1.4rem; height: 1.4rem; border-radius: 4px; border: 1px solid var(--rule); flex: none; }
+.gcard .bar { height: 4px; background: var(--rule); border-radius: 2px; overflow: hidden; }
+.gcard .bar i { display: block; height: 100%; background: var(--ink); transition: width 0.35s ease; }
+.weights-ticks { display: flex; justify-content: space-between; font: 400 0.7rem/1 var(--font-mono); color: var(--ink-3); margin-top: 0.3rem; }
+
+/* Split cards */
+.splits { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
+.split { display: grid; gap: 0.5rem; }
+.split .cells { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; }
+.split .cells i { aspect-ratio: 0.6; border-radius: 1.5px; background: var(--ink-3); opacity: 0.45; }
+.split .cells i.test { background: var(--accent); opacity: 1; }
+.split .t { font: 600 0.92rem/1.3 var(--font-body); }
+.split .d { font-size: 0.82rem; color: var(--ink-2); line-height: 1.45; }
+
+/* Stats */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; }
+.stat { border-top: 2px solid var(--ink); padding-top: 0.7rem; display: grid; gap: 0.3rem; }
+.stat .v { font: 600 2rem/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.stat .l { font-size: 0.85rem; color: var(--ink-2); line-height: 1.45; }
+
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; }
+.two > * { min-width: 0; }
+
+/* Ref char display */
+.refchar { display: grid; grid-template-columns: auto 1fr; gap: 1.2rem; align-items: center; }
+.refchar .big { font: 500 4.2rem/1 var(--font-cjk); width: 5rem; text-align: center; }
+@media (max-width: 480px) { .refchar .big { font-size: 3rem; width: 3.6rem; } }
+
+/* Gallery */
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0.9rem; }
+.fcard { border: 1px solid var(--rule); border-radius: 10px; padding: 0.8rem; display: grid; grid-template-columns: 6.5rem 1fr; gap: 0.5rem 0.9rem; background: var(--paper); }
+.fcard .main { aspect-ratio: 1; }
+.fcard svg { width: 100%; height: 100%; display: block; }
+.fcard .frame { fill: none; stroke: var(--rule); vector-effect: non-scaling-stroke; }
+.fcard .main path { fill: var(--ink); }
+.fcard .info { display: grid; gap: 0.2rem; align-content: start; font-size: 0.8rem; color: var(--ink-2); }
+.fcard .score { font: 600 1.4rem/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.fcard .score.dark { color: var(--accent); }
+.fcard .score.light { color: var(--cool); }
+.fcard .info .ch { font: 500 0.95rem/1.2 var(--font-cjk); color: var(--ink); }
+.fcard .near { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; border-top: 1px dashed var(--rule); padding-top: 0.5rem; }
+.fcard .near figure { margin: 0; display: grid; gap: 0.15rem; }
+.fcard .near .g { aspect-ratio: 1; }
+.fcard .near path { fill: var(--ink-2); }
+.fcard .near figcaption { font: 400 0.68rem/1 var(--font-mono); color: var(--ink-3); text-align: center; }
+.near-label { grid-column: 1 / -1; font: 500 0.66rem/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+
+/* Table */
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th { font: 500 0.72rem/1.2 var(--font-mono); text-transform: lowercase; color: var(--ink-2); }
+td { font-family: var(--font-mono); }
+td.c { font-family: var(--font-cjk); font-size: 1rem; text-align: center; }
+th:first-child { text-align: center; }
+td.pos { color: var(--accent); font-weight: 500; }
+td.neg { color: var(--cool); font-weight: 500; }
+
+.clusters { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.6rem; }
+.clusters div { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 0.7rem 0.8rem; font-size: 0.88rem; color: var(--ink-2); }
+.clusters b { font-family: var(--font-cjk); font-weight: 500; color: var(--ink); font-size: 1.05rem; }
+.clusters .up { color: var(--accent); font-weight: 600; }
+.clusters .down { color: var(--cool); font-weight: 600; }
+
+.open { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+.open li { display: grid; gap: 0.2rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--rule); }
+.open li b { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; }
+.open li span { color: var(--ink-2); font-size: 0.96rem; }
+.tag { font: 500 0.68rem/1 var(--font-mono); letter-spacing: 0.05em; text-transform: uppercase; padding: 0.25rem 0.45rem; border-radius: 4px; background: var(--rule); color: var(--ink-2); margin-left: 0.4rem; vertical-align: 2px; }
+
+footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
+.loading { color: var(--ink-3); font: 400 0.8rem/1 var(--font-mono); padding: 2rem 0; text-align: center; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--panel); font: 400 0.75rem/1.35 var(--font-mono); padding: 0.35rem 0.5rem; border-radius: 5px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); opacity: 0; transition: opacity 0.12s; z-index: 3; }
+.tip .cjk { font-size: 1rem; }
+</style>
+
+<nav class="rail" aria-label="流程步骤">
+  <ol>
+    <li><a href="#overview"><span class="n">00</span>概览</a></li>
+    <li><a href="#measure"><span class="n">1</span>测量</a></li>
+    <li><a href="#normalize"><span class="n">2</span>标准化</a></li>
+    <li><a href="#choose"><span class="n">3</span>选择参考字体</a></li>
+    <li><a href="#build"><span class="n">4</span>构建参考</a></li>
+    <li><a href="#curve"><span class="n">5</span>灰度曲线</a></li>
+    <li><a href="#compare"><span class="n">6</span>比较</a></li>
+    <li><a href="#report"><span class="n">7</span>报告</a></li>
+    <li><a href="#validation"><span class="n">✓</span>是否可靠</a></li>
+    <li><a href="#open"><span class="n">?</span>待解决问题</a></li>
+  </ol>
+</nav>
+
+<header class="hero wide" id="overview">
+  <div class="col prose" style="margin-inline: 0; max-width: 46rem;">
+    <div class="eyebrow">FontBench · 灰度检查如何运作</div>
+    <h1>这个字是不是太<em>黑</em>了？</h1>
+    <p class="lead">中文字体往往是几百字几百字地做，很难看出「鬣」放在「口」旁边灰度是否合适。FontBench 用数字来回答：它从做得好的黑体中学出每个字从浅到深的排序，把这个排序套用到你的字体上，然后告诉你已做的字里哪些偏了，未做的字应该有多黑。</p>
+  </div>
+
+  <div class="strip-wrap">
+    <div class="eyebrow" style="margin-bottom: 0.8rem;">参考灰度序列，从浅到深</div>
+    <div class="strip" id="strip"><div class="loading" style="grid-column: 1 / -1;">正在加载字形…</div></div>
+    <div class="strip-axis"><span>浅</span><span class="bar"></span><span>深</span></div>
+    <div class="strip-tip" id="strip-tip">从 3500 个一级字中沿排序等距取出 36 个，以思源黑体 Regular 显示。鼠标悬停在字上可查看其位置。</div>
+    <div class="strip-scan" id="strip-scan"></div>
+  </div>
+
+  <div class="outputs">
+    <div><h3>对已做的字</h3><p>当一个字明显比你的字体自身规律所要求的更深或更浅时，给出标记。</p></div>
+    <div><h3>对未做的字</h3><p>给出预测的覆盖率，让你在动手之前就知道这个字应该有多黑。</p></div>
+    <div><h3>不使用什么</h3><p>笔画数。曾尝试用笔画数预测黑度，但已否决；它在报告中只作为描述性的一列保留。</p></div>
+  </div>
+
+  <div style="display: grid; gap: 0.6rem; margin-top: 1rem;">
+    <div class="eyebrow">七步流程 · 点击跳转</div>
+    <div class="flow" id="flow">
+      <div class="flow-line"><i></i></div>
+      <a href="#measure"><span class="dot"></span><span class="who ref">所有字体</span><span class="t">测量</span><span class="d">每个字的墨迹面积 ÷ 字框面积。</span></a>
+      <a href="#normalize"><span class="dot"></span><span class="who ref">所有字体</span><span class="t">标准化</span><span class="d">每款字体用自己的尺子，不同字重才能比较。</span></a>
+      <a href="#choose"><span class="dot"></span><span class="who ref">参考字体</span><span class="t">选择</span><span class="d">挑选黑度与你的字体接近的参考字体。</span></a>
+      <a href="#build"><span class="dot"></span><span class="who ref">参考字体</span><span class="t">构建</span><span class="d">每个字得到一个从浅到深的位置。</span></a>
+      <a href="#curve"><span class="dot"></span><span class="who tgt">你的字体</span><span class="t">灰度曲线</span><span class="d">你的字体如何把位置变成覆盖率。</span></a>
+      <a href="#compare"><span class="dot"></span><span class="who tgt">你的字体</span><span class="t">比较</span><span class="d">实际对预期，打分并标记。</span></a>
+      <a href="#report"><span class="dot"></span><span class="who tgt">你的字体</span><span class="t">报告</span><span class="d">一个供肉眼检查的页面，加一个 CSV。</span></a>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<!-- 1 MEASURE -->
+<section class="step wide" id="measure">
+  <div class="col step-head" style="margin-inline: 0;">
+    <div class="eyebrow"><b>第 1 步</b> / 7 · 测量</div>
+    <h2>覆盖率：字框里有多少是墨</h2>
+  </div>
+  <div class="col prose" style="margin-inline: 0;">
+    <p>每个字形得到一个数：<b>覆盖率</b>，即墨迹面积除以字框面积。字框是字宽乘以从下伸线到上伸线（descender 到 ascender）的全高，所以同一款字体里每个字的字框高度都一样。重叠的轮廓会先合并，避免同一块墨迹被重复计算。</p>
+    <p>面积直接从轮廓精确计算，从不经过像素渲染。它可以读取 <code>.glyphs</code> 源文件（每个母版）和已生成的 TTF/OTF 字体（可变字体的每个命名实例）。</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-head">
+      <div class="fig-title">思源黑体七个字重下的五个字</div>
+      <div class="readout"><span>母版 <b id="w-name">Regular</b></span></div>
+    </div>
+    <div class="glyph-row" id="w-cards"><div class="loading" style="grid-column: 1/-1">正在加载轮廓…</div></div>
+    <div>
+      <div class="slider"><span class="ctl-label">字重</span><input type="range" id="w-slider" min="0" max="6" step="1" value="3" aria-label="字重"></div>
+      <div class="weights-ticks" id="w-ticks"></div>
+    </div>
+    <figcaption>真实轮廓与实测覆盖率。虚线框是字框。右侧小方块是相同覆盖率的均匀灰色，大致相当于远看时这个字的灰度。<span id="w-note"></span></figcaption>
+  </figure>
+</section>
+
+<!-- 2 NORMALIZE -->
+<section class="step wide" id="normalize">
+  <div class="col step-head" style="margin-inline: 0;">
+    <div class="eyebrow"><b>第 2 步</b> / 7 · 标准化</div>
+    <h2>每款字体用自己的尺子</h2>
+  </div>
+  <div class="col prose" style="margin-inline: 0;">
+    <p>原始覆盖率混合了两件事：字体整体有多粗，以及一个字在这款字体<b>内部</b>有多黑。为了把两者分开，每款字体只和自己比较。FontBench 以《通用规范汉字表》一级字（3500 字）作为固定的尺子，求出这些字覆盖率的中位数和典型离散程度，再把每个字表示为「比本字体的中位数高或低几个典型离散」。</p>
+    <div class="formula">标准化值 = (覆盖率 <span class="k">−</span> 中位数) <span class="k">÷</span> (IQR <span class="k">÷</span> 1.349)</div>
+    <p class="muted">IQR（四分位距）是中间一半字形的覆盖率范围。除以 1.349 后，它就和标准差可比；但与标准差不同，少数极端的字无法把它拉大。统计上这叫<b>稳健 z 分数</b>（robust z-score）。</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-head">
+      <div class="fig-title">思源黑体 ExtraLight、Regular、Heavy：标准化前后</div>
+      <div class="seg" role="group" aria-label="刻度">
+        <button type="button" id="n-raw" aria-pressed="true">原始覆盖率</button>
+        <button type="button" id="n-z" aria-pressed="false">标准化后</button>
+      </div>
+    </div>
+    <div class="legend" id="n-legend"></div>
+    <div class="chart" id="n-chart"><div class="loading">正在加载…</div></div>
+    <figcaption>上：每个字重的 3500 个一级字如何分布。下：五个字在各字重中的位置。切换到<b>标准化后</b>，两部分都会对齐：字重的影响消失了，剩下的就是每个字在本字体灰度中的位置。</figcaption>
+  </figure>
+  <div class="col aside" style="margin-inline: 0;">
+    <h3>也测试过的其他尺子</h3>
+    <p>除以中位数（ratio，比值）的预测结果几乎一样。换算成百分位（normal score，正态分数）会把两端压成固定的形状，于是「一」在每款字体中都落在同一个位置，它在最浅和最深的字上表现最差。所有实验都使用稳健 z 分数；程序库默认用哪一种，仍待决定。</p>
+  </div>
+</section>
+
+<!-- 3 CHOOSE -->
+<section class="step wide" id="choose">
+  <div class="col step-head" style="margin-inline: 0;">
+    <div class="eyebrow"><b>第 3 步</b> / 7 · 选择参考字体</div>
+    <h2>挑选与你的字体相近的参考字体</h2>
+  </div>
+  <div class="col prose" style="margin-inline: 0;">
+    <p>语料库共有 37 个设计家族的 87 个简体黑体母版，从华康青花黑 W1（中位覆盖率 0.083）到方正兰亭黑 Heavy（0.593）。下图把思源黑体当作待检查的字体：图中思源黑体一行是 2.005 版的七个字重，语料库原有的思源黑体 Normal（1.000 版）属于同一家族，同样不参与。挑选参考字体有三条规则：</p>
+    <ol class="rules">
+      <li><span><b>不用自己的家族。</b>一款字体不拿它的同族字重来评判。</span></li>
+      <li><span><b>每个家族只取一个母版</b>，取黑度最接近你的字体的那个。</span></li>
+      <li><span><b>只取黑度在你的 1.5 倍以内的</b>，更浅或更深都算。如果符合的家族不足 3 个，就保留最接近的 3 个。</span></li>
+    </ol>
+  </div>
+  <figure class="fig">
+    <div class="fig-head">
+      <div class="fig-title">语料库：每行一个家族，每个点一个母版</div>
+      <div class="readout" id="c-readout"></div>
+    </div>
+    <div class="controls">
+      <span class="ctl-label">检查</span>
+      <div class="seg" role="group" aria-label="目标字体" id="c-presets"></div>
+    </div>
+    <div class="slider"><span class="ctl-label">或设定黑度</span><input type="range" id="c-slider" min="0" max="1000" value="500" aria-label="目标黑度"><span class="num" id="c-val" style="min-width: 3.5rem; text-align: right;"></span></div>
+    <div class="legend">
+      <span><i class="dot" style="background: var(--accent)"></i>选中的参考</span>
+      <span><i class="dot" style="background: var(--ink-3)"></i>其他母版</span>
+      <span><i style="background: var(--accent-soft); height: 10px;"></i>1.5× 窗口</span>
+    </div>
+    <div class="chart" id="c-chart"><div class="loading">正在加载…</div></div>
+    <figcaption>横轴是中位覆盖率，用对数刻度，所以 1.5× 窗口在任何位置宽度都相同。这里的黑度是每个母版的中位覆盖率。实际流程是逐字比较两款字体（见下文），遇到几乎打平的情况时可能会选中另一个母版。</figcaption>
+  </figure>
+  <div class="two">
+    <figure class="fig">
+      <div class="fig-title">为什么要按黑度限制？</div>
+      <div class="chart" id="b-chart"></div>
+      <figcaption>最密的 10% 字的平均预测偏差，按字重分组（取各目标字体的中位数）。负值表示预测得偏浅。细字体如果主要拿中等字重作参考，密字会被预测得浅 2.7%（最细的字体达 6%）。窗口把它降到 0.9%，而且对任何字重都不比不加限制差。</figcaption>
+    </figure>
+    <div class="aside" style="align-content: start;">
+      <h3>公平地比较未完成的字体</h3>
+      <p>制作中的字体通常先做简单字，所以它自身的中位覆盖率会偏浅：300 个偏简单的字偏浅 12%，300 个最简单的字偏浅 27%。这足以让苹方中粗体看起来像 Regular。</p>
+      <p>所以 FontBench 不比较中位数。它取两款字体都有的字，逐字计算覆盖率之比，再取这些比值的中位数。无论已做的字多少、多简单，这种比较都没有偏差。</p>
+    </div>
+  </div>
+</section>
+
+<!-- 4 BUILD -->
+<section class="step wide" id="build">
+  <div class="col step-head" style="margin-inline: 0;">
+    <div class="eyebrow"><b>第 4 步</b> / 7 · 构建参考</div>
+    <h2>每个字一个位置</h2>
+  </div>
+  <div class="col prose" style="margin-inline: 0;">
+    <p>对每个字，每款参考字体贡献它在第 2 步得到的标准化值。这个字的<b>参考位置</b>就是这些值的中位数。它的<b>离散度</b>表示参考字体之间有多一致（1.4826 × 中位绝对偏差，一种稳健的标准差）。</p>
+    <p>把所有字按位置排序，就得到页首的参考灰度序列。下面的例子用的是为思源黑体 Regular 选出的 <span class="num" data-refs></span> 款参考字体。</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-head">
+      <div class="fig-title"><span data-refs></span> 款参考字体为每个字「投票」</div>
+      <div class="seg" role="group" aria-label="字" id="r-chips"></div>
+    </div>
+    <div class="refchar">
+      <div class="big" id="r-big" aria-hidden="true">永</div>
+      <div class="readout" id="r-readout"></div>
+    </div>
+    <div class="chart" id="r-chart"><div class="loading">正在加载…</div></div>
+    <figcaption>每个点是一款参考字体对这个字的标准化值。竖线是中位数（即位置），阴影带是 ± 一个离散度。鼠标悬停在点上可查看家族名。</figcaption>
+  </figure>
+  <div class="col aside" style="margin-inline: 0;">
+    <h3>参考有多稳定？</h3>
+    <p>把参考家族随机分成各 18 个的两半，分别构建参考。两组位置的相关系数为 <b class="num">0.997</b>。两半之间的噪声是 0.05，而单款字体与其余字体的典型差异是 0.18。参考本身不是薄弱环节。</p>
+  </div>
+</section>
+
+<!-- 5 CURVE -->
+<section class="step wide" id="curve">
+  <div class="col step-head" style="margin-inline: 0;">
+    <div class="eyebrow"><b>第 5 步</b> / 7 · 拟合灰度曲线</div>
+    <h2>你的字体如何把位置变成覆盖率</h2>
+  </div>
+  <div class="col prose" style="margin-inline: 0;">
+    <p>位置是相对的。要把它换算成<b>你的</b>字体的覆盖率，FontBench 把你已做的字画成散点（横轴为参考位置，纵轴为你的覆盖率），再拟合一条穿过它们的曲线。这就是你的字体的<b>灰度曲线</b>：它反映浅字和深字拉开多大差距，以及两端怎样处理。</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-head">
+      <div class="fig-title">思源黑体的三个字重，三条灰度曲线</div>
+      <div class="seg" role="group" aria-label="字体" id="t-tabs"></div>
+    </div>
+    <div class="readout" id="t-readout"></div>
+    <div class="chart" id="t-chart"><div class="loading">正在加载…</div></div>
+    <figcaption>每个点是一个字（随机抽取 1400 个，加上所有被标记的字）。每个字重各自挑选参考字体（ExtraLight <span data-nrefs="思源黑体 ExtraLight"></span> 款、Regular <span data-nrefs="思源黑体 Regular"></span> 款、Heavy <span data-nrefs="思源黑体 Heavy"></span> 款）。粗字重不是细字重的等比放大：Heavy 的曲线越往深端越平，因为密字无法以同样的速度一直变黑；ExtraLight 正好相反，越往深端越陡。</figcaption>
+  </figure>
+  <div class="col prose" style="margin-inline: 0;">
+    <p>这条曲线是<b>自然三次样条</b>：可以想象成一把柔性曲线尺，固定在 3 个或 5 个点（节点）上，节点放在你的字的等距分位点处，最外侧节点之外是直线。节点越多，曲线越能弯。拟合是<b>稳健</b>的：离曲线远的字权重更小，所以它要抓出来的那些字无法把曲线拉向自己。</p>
+    <h3 style="margin-top: 1rem;">需要多少字？</h3>
+    <p>假设思源黑体 Regular 还没做完。取 N 个一级字作为「已做」的字，只用它们拟合曲线，然后预测一级字以外的所有字，看偏差有多大。</p>
+  </div>
+  <figure class="fig">
+    <div class="controls">
+      <span class="ctl-label">已做</span>
+      <div class="seg" role="group" aria-label="已做字数" id="l-n"></div>
+      <span class="ctl-label">哪些字</span>
+      <div class="seg" role="group" aria-label="哪些字" id="l-strat"></div>
+      <span class="ctl-label">曲线</span>
+      <div class="seg" role="group" aria-label="曲线模型" id="l-model"></div>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background: var(--accent)"></i>已做的字（用于拟合）</span>
+      <span><i class="dot" style="background: var(--ink-3)"></i>待预测的字</span>
+      <span><i style="background: var(--ink)"></i>当前曲线</span>
+      <span><i style="background: var(--ink-3)"></i>其他曲线</span>
+    </div>
+    <div class="chart" id="l-chart"><div class="loading">正在加载…</div></div>
+    <div class="readout" id="l-readout"></div>
+    <figcaption>每种设置只随机抽取一次已做的字，所以细小差异只是噪声；87 款字体的中位结果见<a href="#validation">验证部分</a>。「偏简单字」倾向于抽笔画少的字，像早期的字体那样。思源黑体的灰度曲线几乎是直的，所以在它身上直线和样条差不多；在两端弯曲的字体上，样条的优势才明显。</figcaption>
+  </figure>
+  <div class="col aside" style="margin-inline: 0;">
+    <h3>在所有字体上的结论</h3>
+    <p>曲线很容易学到：50 字时误差约 2.4%，100 字时约 2.3%，300 字以后基本不再下降。直线无法贴合每款字体自己的两端：在最深的字上，无论 N 多大，它都停在约 3.1%，而样条能到约 2.8%。字少时，5 个节点略有过拟合，所以报告<b>少于 100 字时用 3 个节点，100 字及以上用 5 个</b>。</p>
+  </div>
+</section>
+
+<!-- 6 COMPARE -->
+<section class="step wide" id="compare">
+  <div class="col step-head" style="margin-inline: 0;">
+    <div class="eyebrow"><b>第 6 步</b> / 7 · 比较</div>
+    <h2>实际对预期</h2>
+  </div>
+  <div class="col prose" style="margin-inline: 0;">
+    <p>对每个已做的字，曲线给出一个<b>预期</b>覆盖率。<b>残差</b>是实际减预期：正值表示比预期深。<b>分数</b>是残差除以本字体残差的典型大小，所以 +3 的意思是「比预期深三个典型偏差」。分数绝对值达到 3 或以上的字会被<b>标记</b>。</p>
+    <p>字体里还没有的字，以预期值作为<b>预测</b>。</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-head">
+      <div class="fig-title">思源黑体 Regular：标记落在哪里</div>
+      <div class="readout" id="f-readout"></div>
+    </div>
+    <div class="slider"><span class="ctl-label">标记阈值 |分数| ≥</span><input type="range" id="f-slider" min="2" max="5" step="0.5" value="3" aria-label="标记阈值"><span class="num" id="f-val" style="min-width: 2.5rem; text-align: right;">3.0</span></div>
+    <div class="two" style="gap: 1.2rem;">
+      <div class="chart" id="f-scatter"></div>
+      <div class="chart" id="f-hist"></div>
+    </div>
+    <figcaption>左：覆盖率对参考位置，被标记的字带颜色（红为偏深，蓝为偏浅），鼠标悬停可查看是哪个字。右：全部 <span data-total></span> 个字的分数。柱高用平方根刻度，让细长的两尾仍然看得见。默认阈值 3 标记了这款字体 <span data-flagpct></span> 的字；大多数字体标记 0.3–1.2%。</figcaption>
+  </figure>
+  <figure class="fig">
+    <div class="fig-head">
+      <div class="fig-title">偏差最大的字，与拟合良好的字并排</div>
+      <div class="seg" role="group" aria-label="方向">
+        <button type="button" id="g-dark" aria-pressed="true">比预期深</button>
+        <button type="button" id="g-light" aria-pressed="false">比预期浅</button>
+      </div>
+    </div>
+    <div class="gallery" id="gallery"><div class="loading">正在加载…</div></div>
+    <figcaption>思源黑体 Regular 的真实轮廓。每个被标记的字旁边，是四个参考位置几乎相同、拟合良好（|分数| &lt; 1）的字。报告就是这样让你用眼睛判断一个标记是否成立。</figcaption>
+  </figure>
+  <div class="col prose" style="margin-inline: 0;">
+    <h3>标记按部件聚集</h3>
+    <p>在思源黑体 Regular 中，偏浅的标记最多的是三点水的字（<span class="cjk">滲潔漸潑濕</span>），其次是言字旁的字（<span class="cjk">譽辭謬診</span>），其中很多是繁体字形；偏深的标记集中在罒字头（<span class="cjk">罢罪</span>）和弓（<span class="cjk">弼弗</span>）。这看起来是一贯的设计取舍，而不是随机的失误。在整个语料库中，没有哪个字在超过 11 个家族（共 37 个）中被标记，所以标记描述的是字体本身，而不是参考的错误。</p>
+  </div>
+  <div class="clusters">
+    <div><b>門</b> 在苹方和思源黑体 Normal（1.000 版）中<span class="up">偏深</span></div>
+    <div><b>髟 雨</b> 在方正兰亭黑中<span class="down">偏浅</span></div>
+    <div><b>钅 鸟 贝</b> 在 iLiHei 中<span class="down">偏浅</span></div>
+    <div>MiSans、HarmonyOS Sans、阿里巴巴普惠体和汉仪旗黑的标记大部分相同</div>
+  </div>
+</section>
+
+<!-- 7 REPORT -->
+<section class="step wide" id="report">
+  <div class="col step-head" style="margin-inline: 0;">
+    <div class="eyebrow"><b>第 7 步</b> / 7 · 报告</div>
+    <h2>一个供肉眼检查的页面，加一张表</h2>
+  </div>
+  <div class="col prose" style="margin-inline: 0;">
+    <p>报告脚本为每款字体生成一个 HTML 页面，里面有散点图和曲线，以及偏差最大的字和位置相同、拟合良好的字（就像上面的卡片），另外还有一个每字一行的 CSV。它适用于任何 <code>.glyphs</code> 文件或已生成的字体；语料库全部 87 个母版的页面都已生成。字体里还没有的字，这一行只有 <b>expected</b>（预期）值，没有 actual（实际）值：这就是预测。</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-title">思源黑体 Regular CSV 中的几行</div>
+    <div class="tablewrap"><table id="csv"><thead><tr><th>char</th><th>strokes</th><th>position</th><th>actual</th><th>expected</th><th>residual</th><th>score</th></tr></thead><tbody></tbody></table></div>
+    <figcaption>最偏浅的三个字、一个典型的字和最偏深的三个字。列名依次为：字、笔画数、参考位置、实际覆盖率、预期覆盖率、残差、分数。覆盖率是占字框的比例（0.376 即 37.6%）。</figcaption>
+  </figure>
+</section>
+
+<!-- VALIDATION -->
+<section class="step wide" id="validation">
+  <div class="col step-head" style="margin-inline: 0;">
+    <div class="eyebrow">验证</div>
+    <h2>怎么知道它可靠？</h2>
+  </div>
+  <div class="col prose" style="margin-inline: 0;">
+    <p>上面的每个选择都用同一种方法检验：<b>隐藏一部分字，用其余的字拟合，预测被隐藏的字，再测量偏差。</b>误差是覆盖率的平均绝对偏差，以字体的中位覆盖率为基准换算成百分比，这样细字体和粗字体可以放在一起比较。每个数字都是 87 个语料库母版的中位数。比较模型时只看被隐藏的字，从不看它们对用来训练的字拟合得多好。</p>
+  </div>
+  <div class="splits" id="splits"></div>
+  <div class="stats">
+    <div class="stat"><span class="v">≈2.3%</span><span class="l">典型预测误差。到这里就降不下去了：剩下的是每款字体自身逐字的设计差异。</span></div>
+    <div class="stat"><span class="v">0.997</span><span class="l">用两半互不重叠的家族分别构建的参考之间的相关系数。</span></div>
+    <div class="stat"><span class="v">50</span><span class="l">个已做的字就足以得到可用的灰度曲线（误差 2.4%；300 字时为 2.3%）。</span></div>
+    <div class="stat"><span class="v">0.3–1.2%</span><span class="l">默认阈值 3 下，大多数字体被标记的字所占的比例。</span></div>
+  </div>
+  <div class="two">
+    <figure class="fig">
+      <div class="fig-head">
+        <div class="fig-title">误差与已做字数</div>
+        <div class="seg" role="group" aria-label="哪些字">
+          <button type="button" id="v-all" aria-pressed="true">全部隐藏字</button>
+          <button type="button" id="v-dark" aria-pressed="false">最深 10%</button>
+        </div>
+      </div>
+      <div class="chart" id="v-curve"></div>
+      <figcaption>已做的字从一级字中随机抽取，取 87 款字体的中位数。在全部字上三条曲线相差不大；在最深的字上，直线停滞不前。</figcaption>
+    </figure>
+    <figure class="fig">
+      <div class="fig-title">误差与参考家族数</div>
+      <div class="chart" id="v-count"></div>
+      <figcaption>用一级字预测二、三级字。大部分改进在 8 个家族时就已经得到。</figcaption>
+    </figure>
+  </div>
+  <figure class="fig">
+    <div class="fig-title">尺子比曲线更重要，差别主要在两端</div>
+    <div class="legend"><span><i style="background: var(--ink-3); height: 8px;"></i>直线</span><span><i style="background: var(--ink); height: 8px;"></i>样条，5 个节点</span></div>
+    <div class="chart" id="v-norm"></div>
+    <figcaption>按标准化方法（第 2 步）和曲线（第 5 步）分组的中位误差。在普通的字上，所有组合都在 2.25% 左右。在两端，基于百分位的正态分数表现最差，配直线时尤其明显。</figcaption>
+  </figure>
+</section>
+
+<!-- OPEN -->
+<section class="step col" id="open" style="padding-bottom: 0;">
+  <div class="step-head">
+    <div class="eyebrow">尚未解决</div>
+    <h2>问题与注意事项</h2>
+  </div>
+  <ul class="open">
+    <li><b>默认用哪把尺子？<span class="tag">待决定</span></b><span>验证结果支持稳健 z 分数，所有脚本也都用它，但程序库的默认设置仍是正态分数。</span></li>
+    <li><b>整款字体的趋势要不要标记？<span class="tag">设计问题</span></b><span>灵活的曲线会把平滑的趋势（比如所有密字都略深）当作字体的风格，而不会标记出来。这种趋势该不该标记，还没有定论。</span></li>
+    <li><b>极端字重的参考字体很少<span class="tag">数据</span></b><span>最细的字体只剩 3 款参考字体。按目标字重插值参考的方法测试过，效果并不比 1.5× 窗口好；只有加入更多极端字重的参考字体才有帮助。</span></li>
+    <li><b>尚未实现<span class="tag">以后</span></b><span>按部件汇总分数（需要项目里还没有的汉字拆分数据），以及衡量墨迹在字框内分布情况的「聚集度」指标。</span></li>
+  </ul>
+</section>
+
+</main>
+
+<footer class="col">
+  图表使用 FontBench 自己的验证输出（2026 年 11 月 25–30 日的运行结果）及其 87 个母版的黑体语料库。示例字体为思源黑体（Source Han Sans SC 2.005，七个字重），它的测量、参考选择和比较都是为本页单独计算的，不在上述验证中。正文也用思源黑体排版。
+</footer>
+
+<script>
+(() => {
+const NS = 'http://www.w3.org/2000/svg';
+document.documentElement.lang = 'zh-CN';
+// Source Han Sans SC, subset to this page's characters, as data: URIs (the artifact CSP only admits fonts from Google Fonts or data:)
+fetch('fonts.css').then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then((css) => {
+  const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
+}).catch(() => {});
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (s) => document.querySelector(s);
+const fmtPct = (v, d = 1) => (v * 100).toFixed(d) + '%';
+const scale = (d0, d1, r0, r1) => (v) => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
+const lerp = (a, b, k) => a + (b - a) * k;
+
+function svgEl(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function newSVG(container, w, h) {
+  container.innerHTML = '';
+  const s = svgEl('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h, role: 'img' });
+  container.appendChild(s);
+  return s;
+}
+function tween(owner, dur, fn) {
+  const token = (owner._tw = (owner._tw || 0) + 1);
+  if (REDUCE) { fn(1); return; }
+  const t0 = performance.now();
+  const step = (t) => {
+    if (owner._tw !== token) return;
+    let k = Math.min(1, (t - t0) / dur);
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    fn(e);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function onResize(container, draw) {
+  let last = 0;
+  const ro = new ResizeObserver(() => {
+    const w = Math.round(container.clientWidth);
+    if (w && w !== last) { last = w; draw(w); }
+  });
+  ro.observe(container);
+}
+function glyphSVG(g, { frame = false } = {}) {
+  const w = g.x1 - g.x0, h = g.y1 - g.y0, s = Math.max(w, h);
+  const x = g.x0 - (s - w) / 2, y = -g.y1 - (s - h) / 2;
+  return `<svg viewBox="${x} ${y} ${s} ${s}" aria-hidden="true">` +
+    (frame ? `<rect class="frame" x="${g.x0}" y="${-g.y1}" width="${w}" height="${h}"/>` : '') +
+    `<path transform="scale(1,-1)" d="${g.d}"/></svg>`;
+}
+function segment(container, options, initial, onChange) {
+  container.innerHTML = '';
+  const buttons = options.map(([value, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.innerHTML = label;
+    b.setAttribute('aria-pressed', String(value === initial));
+    b.addEventListener('click', () => {
+      buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      onChange(value);
+    });
+    container.appendChild(b);
+    return b;
+  });
+  return buttons;
+}
+function pair(a, b, onChange) {
+  a.addEventListener('click', () => { a.setAttribute('aria-pressed', 'true'); b.setAttribute('aria-pressed', 'false'); onChange(0); });
+  b.addEventListener('click', () => { b.setAttribute('aria-pressed', 'true'); a.setAttribute('aria-pressed', 'false'); onChange(1); });
+}
+function axisX(svg, x, ticks, y, fmt, { grid = 0, top = 0 } = {}) {
+  const g = svgEl('g', { class: 'axis' }, svg);
+  for (const t of ticks) {
+    if (grid) svgEl('line', { x1: x(t), x2: x(t), y1: top, y2: y, 'stroke-dasharray': '2 3' }, g);
+    const tx = svgEl('text', { x: x(t), y: y + 15, 'text-anchor': 'middle' }, g);
+    tx.textContent = fmt(t);
+  }
+  return g;
+}
+function axisY(svg, y, ticks, x0, x1, fmt) {
+  const g = svgEl('g', { class: 'grid' }, svg);
+  for (const t of ticks) {
+    svgEl('line', { x1: x0, x2: x1, y1: y(t), y2: y(t) }, g);
+    const tx = svgEl('text', { x: x0 - 6, y: y(t) + 4, 'text-anchor': 'end' }, g);
+    tx.textContent = fmt(t);
+  }
+  return g;
+}
+function label(svg, text, attrs) { const t = svgEl('text', attrs, svg); t.textContent = text; return t; }
+function makeTip(container) {
+  const tip = document.createElement('div'); tip.className = 'tip'; container.appendChild(tip);
+  return {
+    show(html, x, y) { tip.innerHTML = html; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.style.opacity = 1; },
+    hide() { tip.style.opacity = 0; },
+  };
+}
+function median(a) { const s = [...a].sort((p, q) => p - q); const n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; }
+function quantile(s, q) { const p = (s.length - 1) * q, i = Math.floor(p); return s[i] + (s[Math.min(i + 1, s.length - 1)] - s[i]) * (p - i); }
+function shortName(id) {
+  return id.replace('苹方-简 ', '苹方 ').replace('方正兰亭黑Pro_GB18030', '兰亭黑').replace('IBM Plex Sans SC', 'IBM Plex');
+}
+
+// Rail highlight
+const links = [...document.querySelectorAll('.rail a')];
+const targets = links.map((a) => document.querySelector(a.getAttribute('href')));
+function updateRail() {
+  const y = window.scrollY + window.innerHeight * 0.3;
+  let idx = 0;
+  targets.forEach((t, i) => { if (t && t.offsetTop <= y) idx = i; });
+  links.forEach((a, i) => a.classList.toggle('on', i === idx));
+  const on = links[idx];
+  if (on && on.parentElement) {
+    const ol = on.closest('ol');
+    const l = on.offsetLeft, r = l + on.offsetWidth;
+    if (l < ol.scrollLeft || r > ol.scrollLeft + ol.clientWidth) ol.scrollTo({ left: l - 16, behavior: REDUCE ? 'auto' : 'smooth' });
+  }
+}
+addEventListener('scroll', updateRail, { passive: true });
+updateRail();
+const flow = $('#flow');
+new ResizeObserver(() => flow.style.setProperty('--flow-w', flow.clientWidth + 'px')).observe(flow);
+
+fetch('data.json').then((r) => r.json()).then(init).catch((e) => {
+  document.querySelectorAll('.loading').forEach((l) => (l.textContent = '无法加载图表数据（' + e.message + '）。'));
+});
+
+function init(D) {
+  document.querySelectorAll('[data-refs]').forEach((e) => (e.textContent = D.target.refs.length));
+  document.querySelectorAll('[data-nrefs]').forEach((e) => (e.textContent = D.curves[e.dataset.nrefs].refs));
+  const total = D.scoreHist.reduce((a, b) => a + b, 0), cur = D.curves[D.target.id];
+  document.querySelectorAll('[data-total]').forEach((e) => (e.textContent = total.toLocaleString()));
+  document.querySelectorAll('[data-flagpct]').forEach((e) => (e.textContent = (cur.flagged / cur.n * 100).toFixed(1) + '%'));
+  hero(D); measure(D); normalizeFig(D); choose(D); biasFig(D); build(D); toneCurves(D); learning(D); flags(D); gallery(D); csv(D); validation(D);
+}
+
+// Hero strip
+function hero(D) {
+  const strip = $('#strip'), tip = $('#strip-tip');
+  const original = tip.textContent;
+  strip.innerHTML = '';
+  D.ordering.forEach((o) => {
+    const d = document.createElement('div');
+    d.className = 'g'; d.innerHTML = glyphSVG(o); d.tabIndex = 0;
+    d.setAttribute('aria-label', `${o.c}，位置 ${o.pos.toFixed(2)}`);
+    const show = () => (tip.innerHTML = `<span class="cjk" style="color: var(--ink); font-size: 1rem;">${o.c}</span>  参考位置 ${o.pos >= 0 ? '+' : ''}${o.pos.toFixed(2)}`);
+    d.addEventListener('mouseenter', show); d.addEventListener('focus', show);
+    d.addEventListener('mouseleave', () => (tip.textContent = original));
+    d.addEventListener('blur', () => (tip.textContent = original));
+    strip.appendChild(d);
+  });
+  const scan = $('#strip-scan');
+  if (!REDUCE) {
+    scan.animate([{ transform: 'translateX(-100%)' }, { transform: `translateX(${strip.parentElement.clientWidth / (scan.clientWidth || 1) * 100}%)` }],
+      { duration: 2600, easing: 'cubic-bezier(.45,0,.25,1)', delay: 350 });
+  }
+}
+
+// 1 Measure
+function measure(D) {
+  const W = D.weights, chars = Object.keys(W[0].glyphs);
+  const cards = $('#w-cards'), slider = $('#w-slider');
+  $('#w-ticks').innerHTML = W.map((w) => `<span>${w.id.replace('思源黑体 ', '')}</span>`).join('');
+  cards.innerHTML = chars.map((c) => `<div class="gcard" data-c="${c}"><div class="gbox"></div><div class="cov"><span class="v"></span><span class="sw"></span></div><div class="bar"><i></i></div></div>`).join('');
+  function render() {
+    const w = W[+slider.value];
+    $('#w-name').textContent = w.id.replace('思源黑体 ', '');
+    cards.querySelectorAll('.gcard').forEach((card) => {
+      const g = w.glyphs[card.dataset.c];
+      card.querySelector('.gbox').innerHTML = glyphSVG(g, { frame: true });
+      card.querySelector('.v').textContent = fmtPct(g.cov);
+      card.querySelector('.sw').style.background = `color-mix(in srgb, var(--ink) ${(g.cov * 100).toFixed(1)}%, var(--paper))`;
+      card.querySelector('.bar i').style.width = (g.cov / 0.7 * 100).toFixed(1) + '%';
+    });
+    const lo = w.glyphs['一'].cov, hi = w.glyphs['鬣'].cov;
+    $('#w-note').innerHTML = `在 ${w.id.replace('思源黑体 ', '')} 中，「鬣」的黑度是「一」的 ${(hi / lo).toFixed(1)} 倍。从 ${W[0].id.replace('思源黑体 ', '')} 到 ${W[W.length - 1].id.replace('思源黑体 ', '')}，「一」本身变黑了 ${(W[W.length - 1].glyphs['一'].cov / W[0].glyphs['一'].cov).toFixed(1)} 倍。`;
+  }
+  slider.addEventListener('input', render);
+  render();
+}
+
+// 2 Normalize
+function normalizeFig(D) {
+  const ids = Object.keys(D.norm);
+  const tones = ['var(--ink-3)', 'var(--ink-2)', 'var(--ink)'];
+  const opac = [0.22, 0.28, 0.32];
+  $('#n-legend').innerHTML = ids.map((id, i) => `<span><i style="background:${tones[i]}; height: 8px;"></i>${id.replace('思源黑体 ', '')}</span>`).join('');
+  const marks = Object.keys(D.normMarks[ids[0]]);
+  const fonts = ids.map((id) => {
+    const v = D.norm[id].filter((x) => x != null);
+    const s = [...v].sort((a, b) => a - b);
+    const med = quantile(s, 0.5), sd = (quantile(s, 0.75) - quantile(s, 0.25)) / 1.349;
+    return { id, v, med, sd };
+  });
+  const rawMax = Math.ceil(Math.max(...fonts.flatMap((f) => f.v)) * 20) / 20;
+  const zs = fonts.flatMap((f) => marks.map((c) => (D.normMarks[f.id][c] - f.med) / f.sd));
+  const dom = { raw: [0, rawMax], z: [Math.min(-6.5, Math.floor(Math.min(...zs)) - 0.5), Math.max(4.2, Math.ceil(Math.max(...zs)) + 0.5)] };
+  const BINS = 70;
+  function hist(values, [a, b]) {
+    const h = new Array(BINS).fill(0);
+    for (const x of values) { const i = Math.floor((x - a) / (b - a) * BINS); if (i >= 0 && i < BINS) h[i]++; }
+    return h;
+  }
+  const H = {
+    raw: fonts.map((f) => hist(f.v, dom.raw)),
+    z: fonts.map((f) => hist(f.v.map((x) => (x - f.med) / f.sd), dom.z)),
+  };
+  const maxOf = (hs) => Math.max(...hs.flat());
+  const mx = { raw: maxOf(H.raw), z: maxOf(H.z) };
+  let p = 0, svg, parts;
+  const container = $('#n-chart');
+  function draw(w) {
+    const m = { l: 78, r: 14, t: 8 }, hh = 170, trackH = 44, axisH = 30;
+    const h = m.t + hh + axisH + trackH * 3 + 8;
+    svg = newSVG(container, w, h);
+    const base = m.t + hh;
+    const xr = scale(dom.raw[0], dom.raw[1], m.l, w - m.r), xz = scale(dom.z[0], dom.z[1], m.l, w - m.r);
+    const ax1 = axisX(svg, xr, [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].filter((t) => t <= rawMax), base, (t) => Math.round(t * 100) + '%', { grid: 1, top: m.t });
+    const ax2 = axisX(svg, xz, [-10, -8, -6, -4, -2, 0, 2, 4, 6].filter((t) => t >= dom.z[0] && t <= dom.z[1]), base, (t) => (t > 0 ? '+' : '') + t, { grid: 1, top: m.t });
+    svgEl('line', { x1: m.l, x2: w - m.r, y1: base, y2: base, stroke: 'var(--ink-3)' }, svg);
+    const axLabel = label(svg, '', { x: w - m.r, y: base + 30, 'text-anchor': 'end' });
+    const areas = fonts.map((f, i) => svgEl('path', { fill: tones[i], 'fill-opacity': opac[i], stroke: tones[i], 'stroke-width': 1.5 }, svg));
+    const tracks = fonts.map((f, i) => {
+      const ty = base + axisH + trackH * i + trackH / 2;
+      svgEl('line', { x1: m.l, x2: w - m.r, y1: ty, y2: ty, stroke: 'var(--rule)' }, svg);
+      label(svg, f.id.replace('思源黑体 ', ''), { x: m.l - 8, y: ty + 4, 'text-anchor': 'end' });
+      return marks.map((c, j) => {
+        const g = svgEl('g', {}, svg);
+        svgEl('circle', { r: 10, fill: 'var(--panel)', stroke: tones[i], 'stroke-width': 1.5 }, g);
+        const t = svgEl('text', { class: 'cjk-t', 'text-anchor': 'middle', y: 4.5, style: `font-size: 12px; fill: var(--ink)` }, g);
+        t.textContent = c;
+        const raw = D.normMarks[f.id][c];
+        return { g, ty: ty + (j % 2 ? 9 : -9), xr: xr(raw), xz: xz((raw - f.med) / f.sd) };
+      });
+    });
+    const yr = (c) => base - c / mx.raw * (hh - 6), yz = (c) => base - c / mx.z * (hh - 6);
+    const pts = fonts.map((f, i) => ({
+      raw: H.raw[i].map((c, j) => [xr(dom.raw[0] + (j + 0.5) / BINS * (dom.raw[1] - dom.raw[0])), yr(c)]),
+      z: H.z[i].map((c, j) => [xz(dom.z[0] + (j + 0.5) / BINS * (dom.z[1] - dom.z[0])), yz(c)]),
+    }));
+    parts = { areas, tracks, pts, ax1, ax2, axLabel, base, m, w };
+    paint();
+  }
+  function paint() {
+    const { areas, tracks, pts, ax1, ax2, axLabel, base, m, w } = parts;
+    areas.forEach((a, i) => {
+      const P = pts[i].raw.map((r, j) => [lerp(r[0], pts[i].z[j][0], p), lerp(r[1], pts[i].z[j][1], p)]);
+      a.setAttribute('d', `M${P[0][0]},${base}` + P.map((q) => `L${q[0].toFixed(1)},${q[1].toFixed(1)}`).join('') + `L${P[P.length - 1][0]},${base}Z`);
+    });
+    tracks.flat().forEach((t) => t.g.setAttribute('transform', `translate(${lerp(t.xr, t.xz, p).toFixed(1)},${t.ty})`));
+    ax1.style.opacity = 1 - p; ax2.style.opacity = p;
+    axLabel.textContent = p < 0.5 ? '覆盖率' : '标准化值（距中位数几个典型离散）';
+  }
+  onResize(container, draw);
+  const go = (target) => { const from = p; tween(container, 900, (k) => { p = lerp(from, target, k); paint(); }); };
+  pair($('#n-raw'), $('#n-z'), (i) => go(i));
+}
+
+// 3 Choose references
+function choose(D) {
+  const corpus = D.corpus;
+  const fams = {};
+  corpus.forEach((f) => (fams[f.fam] = fams[f.fam] || []).push(f));
+  const rows = Object.entries(fams).map(([fam, ms]) => ({ fam, ms: ms.sort((a, b) => a.dark - b.dark) }))
+    .sort((a, b) => a.ms[0].dark - b.ms[0].dark);
+  const presets = Object.keys(D.curves).map((id) => [id, id]);
+  const byId = Object.fromEntries(corpus.map((f) => [f.id, f]));
+  const LO = 0.075, HI = 0.68;
+  const slider = $('#c-slider');
+  const toSlider = (d) => Math.round(Math.log(d / LO) / Math.log(HI / LO) * 1000);
+  const fromSlider = (v) => LO * Math.pow(HI / LO, v / 1000);
+  let state = { t: byId[D.target.id].dark, ex: D.target.fam, preset: D.target.id };
+  const btns = segment($('#c-presets'), presets, state.preset, (id) => {
+    state = { t: byId[id].dark, ex: byId[id].fam, preset: id };
+    slider.value = toSlider(state.t); update();
+  });
+  slider.value = toSlider(state.t);
+  slider.addEventListener('input', () => {
+    state = { t: fromSlider(+slider.value), ex: null, preset: null };
+    btns.forEach((b) => b.setAttribute('aria-pressed', 'false'));
+    update();
+  });
+  function pick() {
+    const lim = Math.log(1.5);
+    const best = rows.filter((r) => r.fam !== state.ex).map((r) => {
+      let b = null;
+      for (const m of r.ms) { const d = Math.abs(Math.log(m.dark / state.t)); if (!b || d < b.d) b = { id: m.id, d, dark: m.dark }; }
+      return b;
+    });
+    let within = best.filter((b) => b.d <= lim);
+    let fallback = false;
+    if (within.length < 3) { within = [...best].sort((a, b) => a.d - b.d).slice(0, 3); fallback = true; }
+    return { chosen: new Set(within.map((b) => b.id)), list: within, total: best.length, fallback };
+  }
+  const container = $('#c-chart');
+  let parts;
+  function draw(w) {
+    const narrow = w < 560;
+    const m = { l: narrow ? 8 : 128, r: 12, t: 26, b: 30 }, rh = narrow ? 11 : 13;
+    const h = m.t + rows.length * rh + m.b;
+    const svg = newSVG(container, w, h);
+    const x = scale(Math.log(LO), Math.log(HI), m.l, w - m.r);
+    const X = (d) => x(Math.log(d));
+    const bandW = X(1.5 * 0.2) - X(0.2 / 1.5);
+    const band = svgEl('g', { style: 'transition: transform .5s cubic-bezier(.3,.7,.3,1)' }, svg);
+    svgEl('rect', { x: -bandW / 2, y: m.t - 8, width: bandW, height: rows.length * rh + 12, fill: 'var(--accent-soft)', rx: 4 }, band);
+    svgEl('line', { x1: 0, x2: 0, y1: m.t - 14, y2: m.t + rows.length * rh + 4, stroke: 'var(--accent)', 'stroke-width': 1.5 }, band);
+    const tlabel = label(band, '', { x: 0, y: m.t - 17, 'text-anchor': 'middle', style: 'fill: var(--accent); font-weight: 500' });
+    const ticks = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
+    axisX(svg, X, ticks, m.t + rows.length * rh + 6, (t) => t.toFixed(1));
+    const rowEls = rows.map((r, i) => {
+      const y = m.t + i * rh + rh / 2;
+      svgEl('line', { x1: X(r.ms[0].dark), x2: X(r.ms[r.ms.length - 1].dark), y1: y, y2: y, stroke: 'var(--rule)', 'stroke-width': 1.5 }, svg);
+      const lab = narrow ? null : label(svg, r.fam, { x: m.l - 8, y: y + 4, 'text-anchor': 'end', class: 'cjk-t', style: 'font-size: 11px' });
+      const dots = r.ms.map((ms) => {
+        const c = svgEl('circle', { cx: X(ms.dark), cy: y, r: 3.2, style: 'transition: fill .3s, r .3s, opacity .3s' }, svg);
+        const t = svgEl('title', {}, c); t.textContent = `${ms.id} · ${ms.dark.toFixed(3)}`;
+        return { c, id: ms.id };
+      });
+      return { r, lab, dots, y };
+    });
+    parts = { band, tlabel, X, rowEls };
+    update();
+  }
+  function update() {
+    if (!parts) return;
+    const { band, tlabel, X, rowEls } = parts;
+    const res = pick();
+    band.style.transform = `translateX(${X(state.t)}px)`;
+    tlabel.textContent = state.preset ? shortName(state.preset) : '你的字体';
+    rowEls.forEach(({ r, lab, dots }) => {
+      const own = r.fam === state.ex;
+      if (lab) { lab.style.fill = own ? 'var(--accent)' : 'var(--ink-2)'; lab.textContent = own ? r.fam + '（本家族）' : r.fam; }
+      dots.forEach(({ c, id }) => {
+        const on = res.chosen.has(id);
+        c.setAttribute('fill', on ? 'var(--accent)' : own ? 'none' : 'var(--ink-3)');
+        c.setAttribute('stroke', own ? 'var(--accent)' : 'none');
+        c.setAttribute('r', on ? 4.6 : 3);
+        c.style.opacity = on || own ? 1 : 0.55;
+      });
+    });
+    $('#c-val').textContent = state.t.toFixed(3);
+    const ds = res.list.map((b) => b.dark);
+    $('#c-readout').innerHTML = `<span>保留 <b>${res.list.length}</b> / ${res.total} 个家族</span><span>黑度 <b>${Math.min(...ds).toFixed(2)}–${Math.max(...ds).toFixed(2)}</b></span>` +
+      (res.fallback ? '<span style="color: var(--accent)">窗口内不足 3 个，保留最接近的 3 个</span>' : '');
+  }
+  onResize(container, draw);
+}
+
+function biasFig(D) {
+  const container = $('#b-chart');
+  const bins = [['light (< 0.20)', '细（< 0.20）'], ['mid', '中'], ['heavy (≥ 0.40)', '粗（≥ 0.40）']];
+  const series = [['matched', '不限制', 'var(--ink-3)'], ['matched ≤ 1.5×', '1.5× 以内', 'var(--accent)']];
+  onResize(container, (w) => {
+    const m = { l: 84, r: 50, t: 8, b: 26 }, gh = 46;
+    const h = m.t + bins.length * gh + m.b;
+    const svg = newSVG(container, w, h);
+    const x = scale(-0.037, 0.016, m.l, w - m.r);
+    axisX(svg, x, [-0.03, -0.02, -0.01, 0, 0.01], h - m.b, (t) => (t > 0 ? '+' : '') + (t * 100).toFixed(0) + '%', { grid: 1, top: m.t });
+    svgEl('line', { x1: x(0), x2: x(0), y1: m.t, y2: h - m.b, stroke: 'var(--ink-2)' }, svg);
+    bins.forEach(([k, name], i) => {
+      const y0 = m.t + i * gh;
+      label(svg, name, { x: m.l - 8, y: y0 + gh / 2 + 4, 'text-anchor': 'end', style: 'fill: var(--ink)' });
+      series.forEach(([s, sname, col], j) => {
+        const v = D.bias[s][k], y = y0 + 8 + j * 15;
+        svgEl('rect', { x: Math.min(x(0), x(v)), y, width: Math.max(1, Math.abs(x(v) - x(0))), height: 12, fill: col, rx: 2 }, svg);
+        label(svg, (v > 0 ? '+' : '') + (v * 100).toFixed(1) + '%', { x: v < 0 ? x(v) - 4 : x(v) + 4, y: y + 10, 'text-anchor': v < 0 ? 'end' : 'start', style: 'font-size: 10px' });
+      });
+    });
+  });
+  const leg = document.createElement('div'); leg.className = 'legend';
+  leg.innerHTML = series.map(([, n, c]) => `<span><i style="background:${c}; height: 8px;"></i>${n}</span>`).join('');
+  container.before(leg);
+}
+
+// 4 Build reference
+function build(D) {
+  const chars = Object.keys(D.refChars);
+  let cur = '永', prev = null;
+  segment($('#r-chips'), chars.map((c) => [c, `<span class="cjk">${c}</span>`]), cur, (c) => { cur = c; update(true); });
+  const container = $('#r-chart');
+  let parts, tip;
+  const dom = [-7, 3];
+  function layout(c, x) {
+    const vals = D.refChars[c].vals.map(([fam, v]) => ({ fam, v, px: x(v) })).sort((a, b) => a.v - b.v);
+    const placed = [], R = 4.6, step = 2 * R + 1;
+    for (const d of vals) {
+      let lvl = 0;
+      for (;;) {
+        const off = lvl === 0 ? 0 : (lvl % 2 ? 1 : -1) * Math.ceil(lvl / 2);
+        if (!placed.some((q) => q.off === off && Math.abs(q.px - d.px) < step)) { d.off = off; break; }
+        lvl++;
+      }
+      placed.push(d);
+    }
+    return Object.fromEntries(vals.map((d) => [d.fam, d]));
+  }
+  function draw(w) {
+    const m = { l: 14, r: 14, t: 10, b: 30 }, h = 190;
+    const svg = newSVG(container, w, h);
+    tip = makeTip(container);
+    const x = scale(dom[0], dom[1], m.l, w - m.r);
+    const mid = (h - m.b + m.t) / 2;
+    axisX(svg, x, [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3], h - m.b, (t) => (t > 0 ? '+' : '') + t, { grid: 1, top: m.t });
+    label(svg, '← 在本字体中偏浅', { x: m.l, y: m.t + 10, style: 'font-size: 10px' });
+    label(svg, '在本字体中偏深 →', { x: w - m.r, y: m.t + 10, 'text-anchor': 'end', style: 'font-size: 10px' });
+    const band = svgEl('rect', { y: m.t + 14, height: h - m.b - m.t - 14, fill: 'var(--accent-soft)', rx: 3 }, svg);
+    const line = svgEl('line', { y1: m.t + 14, y2: h - m.b, stroke: 'var(--accent)', 'stroke-width': 2 }, svg);
+    const fams = D.refChars[chars[0]].vals.map(([f]) => f);
+    const dots = Object.fromEntries(fams.map((f) => {
+      const c = svgEl('circle', { r: 4.6, fill: 'var(--ink)', 'fill-opacity': 0.75, stroke: 'var(--panel)', 'stroke-width': 1 }, svg);
+      c.addEventListener('mouseenter', () => {
+        const d = parts.L[cur][f];
+        tip.show(`${f} · ${d.v >= 0 ? '+' : ''}${d.v.toFixed(2)}`, +c.getAttribute('cx'), +c.getAttribute('cy'));
+        c.setAttribute('fill', 'var(--accent)');
+      });
+      c.addEventListener('mouseleave', () => { tip.hide(); c.setAttribute('fill', 'var(--ink)'); });
+      return [f, c];
+    }));
+    const L = Object.fromEntries(chars.map((c) => [c, layout(c, x)]));
+    parts = { x, mid, band, line, dots, L };
+    update(false);
+  }
+  function update(animate) {
+    const r = D.refChars[cur];
+    $('#r-big').textContent = cur;
+    const agree = r.spread < 0.3 ? '参考字体高度一致' : r.spread < 0.5 ? '参考字体较为一致' : '参考字体分歧较大';
+    $('#r-readout').innerHTML = `<span>位置 <b>${r.pos >= 0 ? '+' : ''}${r.pos.toFixed(2)}</b></span><span>离散度 <b>${r.spread.toFixed(2)}</b></span><span>${r.vals.length} 款字体 · ${agree}</span>`;
+    if (!parts) return;
+    const { x, mid, band, line, dots, L } = parts;
+    const from = prev && L[prev] ? prev : cur;
+    const A = L[from], B = L[cur];
+    const fromPos = D.refChars[from].pos, fromSp = D.refChars[from].spread;
+    const paint = (k) => {
+      for (const f in dots) {
+        const a = A[f] || B[f], b = B[f];
+        if (!b) { dots[f].style.display = 'none'; continue; }
+        dots[f].style.display = '';
+        dots[f].setAttribute('cx', lerp(a.px, b.px, k).toFixed(1));
+        dots[f].setAttribute('cy', (mid + lerp(a.off, b.off, k) * 10).toFixed(1));
+      }
+      const p = lerp(fromPos, r.pos, k), s = lerp(fromSp, r.spread, k);
+      line.setAttribute('x1', x(p)); line.setAttribute('x2', x(p));
+      band.setAttribute('x', x(p - s)); band.setAttribute('width', Math.max(0, x(p + s) - x(p - s)));
+    };
+    if (animate) tween(container, 700, paint); else paint(1);
+    prev = cur;
+  }
+  onResize(container, draw);
+}
+
+// 5a Tone curves
+function toneCurves(D) {
+  const ids = Object.keys(D.curves);
+  let cur = D.target.id, prevLine = null;
+  const names = Object.fromEntries(ids.map((id, i) => [id, id.replace('思源黑体 ', '') + ' · ' + ['细', '中', '粗'][i]]));
+  segment($('#t-tabs'), ids.map((id) => [id, names[id]]), cur, (id) => { cur = id; update(true); });
+  const all = ids.flatMap((id) => D.curves[id].pts);
+  const xd = [Math.min(...all.map((p) => p[0])) - 0.1, Math.max(...all.map((p) => p[0])) + 0.1];
+  const yd = [0, Math.ceil(Math.max(...all.map((p) => p[1])) * 10) / 10];
+  const grid = Array.from({ length: 120 }, (_, i) => xd[0] + (xd[1] - xd[0]) * i / 119);
+  const interp = (line, xv) => {
+    if (xv <= line[0][0]) return line[0][1];
+    for (let i = 1; i < line.length; i++) if (xv <= line[i][0]) { const [x0, y0] = line[i - 1], [x1, y1] = line[i]; return y0 + (y1 - y0) * (xv - x0) / (x1 - x0); }
+    return line[line.length - 1][1];
+  };
+  const resampled = Object.fromEntries(ids.map((id) => {
+    const l = D.curves[id].line;
+    return [id, grid.map((g) => (g < l[0][0] || g > l[l.length - 1][0]) ? null : interp(l, g))];
+  }));
+  const container = $('#t-chart');
+  let parts;
+  function draw(w) {
+    const m = { l: 46, r: 16, t: 10, b: 40 }, h = Math.min(400, Math.max(280, w * 0.5));
+    const svg = newSVG(container, w, h);
+    const x = scale(xd[0], xd[1], m.l, w - m.r), y = scale(yd[0], yd[1], h - m.b, m.t);
+    axisY(svg, y, [0, 0.2, 0.4, 0.6, 0.8].filter((t) => t <= yd[1]), m.l, w - m.r, (t) => Math.round(t * 100) + '%');
+    axisX(svg, x, [-6, -4, -2, 0, 2], h - m.b, (t) => (t > 0 ? '+' : '') + t);
+    label(svg, '参考位置 →', { x: w - m.r, y: h - 6, 'text-anchor': 'end' });
+    label(svg, '覆盖率', { x: m.l, y: m.t + 4, 'text-anchor': 'start', dx: 6 });
+    const dotsG = svgEl('g', { style: 'transition: opacity .35s' }, svg);
+    const ghosts = ids.map((id) => svgEl('path', { fill: 'none', stroke: 'var(--ink-3)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }, svg));
+    const main = svgEl('path', { fill: 'none', stroke: 'var(--ink)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+    const ends = ids.map((id) => label(svg, '', { 'text-anchor': 'end', style: 'font-size: 10px' }));
+    parts = { svg, x, y, dotsG, ghosts, main, ends, w, m };
+    update(false);
+  }
+  const pathOf = (vals, x, y) => {
+    let d = '', pen = false;
+    vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(grid[i]).toFixed(1) + ',' + y(v).toFixed(1); pen = true; });
+    return d;
+  };
+  function update(animate) {
+    const c = D.curves[cur];
+    $('#t-readout').innerHTML = `<span>中位覆盖率 <b>${fmtPct(c.dark)}</b></span><span>字数 <b>${c.n.toLocaleString()}</b></span><span>被标记 <b>${c.flagged}</b></span>`;
+    if (!parts) return;
+    const { x, y, dotsG, ghosts, main, ends, w, m } = parts;
+    const drawDots = () => {
+      dotsG.innerHTML = '';
+      for (const [px, py, s] of c.pts) {
+        const flagged = Math.abs(s) >= 3;
+        svgEl('circle', { cx: x(px).toFixed(1), cy: y(py).toFixed(1), r: flagged ? 2.4 : 1.6, fill: flagged ? (s > 0 ? 'var(--accent)' : 'var(--cool)') : 'var(--ink-2)', 'fill-opacity': flagged ? 0.95 : 0.35 }, dotsG);
+      }
+    };
+    ids.forEach((id, i) => {
+      ghosts[i].setAttribute('d', pathOf(resampled[id], x, y));
+      ghosts[i].style.opacity = id === cur ? 0 : 0.8;
+      const l = D.curves[id].line, last = l[l.length - 1];
+      ends[i].setAttribute('x', Math.min(x(last[0]), w - m.r)); ends[i].setAttribute('y', y(last[1]) - 8);
+      ends[i].textContent = names[id].split(' · ')[0];
+      ends[i].style.fill = id === cur ? 'var(--ink)' : 'var(--ink-3)';
+    });
+    const target = resampled[cur], from = prevLine || target;
+    if (animate) {
+      dotsG.style.opacity = 0;
+      setTimeout(() => { drawDots(); dotsG.style.opacity = 1; }, REDUCE ? 0 : 300);
+      tween(container, 800, (k) => main.setAttribute('d', pathOf(target.map((v, i) => (v == null || from[i] == null) ? v : lerp(from[i], v, k)), x, y)));
+    } else { drawDots(); main.setAttribute('d', pathOf(target, x, y)); }
+    prevLine = target;
+  }
+  onResize(container, draw);
+}
+
+// 5b Learning
+function learning(D) {
+  const L = D.learn;
+  let n = 50, strat = 'random', model = 'spline k3', prevCurve = null;
+  segment($('#l-n'), [30, 50, 100, 300, 1000].map((v) => [v, String(v)]), n, (v) => { n = v; update(true); });
+  segment($('#l-strat'), [['random', '随机'], ['simple', '偏简单字']], strat, (v) => { strat = v; update(true); });
+  segment($('#l-model'), [['linear', '直线'], ['spline k3', '3 个节点'], ['spline k5', '5 个节点']], model, (v) => { model = v; update(true); });
+  const xd = [L.grid[0], L.grid[L.grid.length - 1]];
+  const covs = L.test.map((p) => p[1]);
+  const yd = [Math.max(0, Math.min(...covs) - 0.02), Math.max(...covs) + 0.02];
+  const container = $('#l-chart');
+  let parts;
+  function draw(w) {
+    const m = { l: 46, r: 16, t: 10, b: 34 }, h = Math.min(360, Math.max(260, w * 0.42));
+    const svg = newSVG(container, w, h);
+    const x = scale(xd[0], xd[1], m.l, w - m.r), y = scale(yd[0], yd[1], h - m.b, m.t);
+    const yt = []; for (let t = Math.ceil(yd[0] * 10) / 10; t <= yd[1]; t += 0.1) yt.push(+t.toFixed(1));
+    axisY(svg, y, yt, m.l, w - m.r, (t) => Math.round(t * 100) + '%');
+    axisX(svg, x, [-6, -4, -2, 0, 2], h - m.b, (t) => (t > 0 ? '+' : '') + t);
+    label(svg, '参考位置 →', { x: w - m.r, y: h - 4, 'text-anchor': 'end' });
+    const testG = svgEl('g', {}, svg);
+    for (const [px, py] of L.test) svgEl('circle', { cx: x(px).toFixed(1), cy: y(py).toFixed(1), r: 1.6, fill: 'var(--ink-3)', 'fill-opacity': 0.45 }, testG);
+    const others = [0, 1].map(() => svgEl('path', { fill: 'none', stroke: 'var(--ink-3)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }, svg));
+    const seedG = svgEl('g', {}, svg);
+    const main = svgEl('path', { fill: 'none', stroke: 'var(--ink)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+    parts = { x, y, others, seedG, main };
+    update(false);
+  }
+  const pathOf = (vals, x, y) => vals.map((v, i) => (i ? 'L' : 'M') + x(L.grid[i]).toFixed(1) + ',' + y(Math.max(yd[0] - 0.05, Math.min(yd[1] + 0.05, v))).toFixed(1)).join('');
+  function update(animate) {
+    const run = L.runs[`${strat}-${n}`];
+    const fit = run.fits[model];
+    const auto = n < 100 ? '3 个节点' : '5 个节点';
+    $('#l-readout').innerHTML = fit
+      ? `<span>隐藏字的误差 <b>${fmtPct(fit.err, 2)}</b>（占中位覆盖率）</span><span>已做的字平均 <b>${run.mean_strokes}</b> 画</span><span>报告在这里会用 <b>${auto}</b></span>`
+      : '<span>字数太少，无法拟合这条曲线。</span>';
+    if (!parts) return;
+    const { x, y, others, seedG, main } = parts;
+    seedG.innerHTML = '';
+    for (const [px, py] of run.seed) svgEl('circle', { cx: x(px).toFixed(1), cy: y(py).toFixed(1), r: n >= 300 ? 2 : 3, fill: 'var(--accent)', 'fill-opacity': n >= 300 ? 0.6 : 0.9 }, seedG);
+    const rest = ['linear', 'spline k3', 'spline k5'].filter((k) => k !== model);
+    rest.forEach((k, i) => { const f = run.fits[k]; others[i].setAttribute('d', f ? pathOf(f.curve, x, y) : ''); });
+    if (!fit) { main.setAttribute('d', ''); return; }
+    const target = fit.curve, from = prevCurve || target;
+    if (animate) tween(container, 650, (k) => main.setAttribute('d', pathOf(target.map((v, i) => lerp(from[i], v, k)), x, y)));
+    else main.setAttribute('d', pathOf(target, x, y));
+    prevCurve = target;
+  }
+  onResize(container, draw);
+}
+
+// 6 Flags
+function flags(D) {
+  const c = D.curves[D.target.id];
+  const hist = D.scoreHist, total = hist.reduce((a, b) => a + b, 0);
+  const slider = $('#f-slider');
+  let t = 3;
+  const sc = $('#f-scatter'), hc = $('#f-hist');
+  let sp, hp, tip;
+  const xd = [Math.min(...c.pts.map((p) => p[0])) - 0.1, Math.max(...c.pts.map((p) => p[0])) + 0.1];
+  const yd = [Math.max(0, Math.min(...c.pts.map((p) => p[1])) - 0.02), Math.max(...c.pts.map((p) => p[1])) + 0.02];
+  function drawScatter(w) {
+    const m = { l: 44, r: 10, t: 10, b: 34 }, h = 300;
+    const svg = newSVG(sc, w, h);
+    tip = makeTip(sc);
+    const x = scale(xd[0], xd[1], m.l, w - m.r), y = scale(yd[0], yd[1], h - m.b, m.t);
+    const yt = []; for (let v = Math.ceil(yd[0] * 10) / 10; v <= yd[1]; v += 0.1) yt.push(+v.toFixed(1));
+    axisY(svg, y, yt, m.l, w - m.r, (v) => Math.round(v * 100) + '%');
+    axisX(svg, x, [-6, -4, -2, 0, 2], h - m.b, (v) => (v > 0 ? '+' : '') + v);
+    label(svg, '参考位置 →', { x: w - m.r, y: h - 4, 'text-anchor': 'end' });
+    const sorted = [...c.pts].sort((a, b) => Math.abs(a[2]) - Math.abs(b[2]));
+    const dots = sorted.map((p) => {
+      const d = svgEl('circle', { cx: x(p[0]).toFixed(1), cy: y(p[1]).toFixed(1) }, svg);
+      d._p = p;
+      return d;
+    });
+    svgEl('path', { d: c.line.map((q, i) => (i ? 'L' : 'M') + x(q[0]).toFixed(1) + ',' + y(q[1]).toFixed(1)).join(''), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2 }, svg);
+    svg.addEventListener('mousemove', (e) => {
+      const el = e.target;
+      if (el.tagName === 'circle' && el._p && Math.abs(el._p[2]) >= t) {
+        const [, a, s, ch] = el._p;
+        tip.show(`<span class="cjk">${ch}</span> ${s > 0 ? '+' : ''}${s.toFixed(1)}σ · ${fmtPct(a)}`, +el.getAttribute('cx'), +el.getAttribute('cy'));
+      } else tip.hide();
+    });
+    svg.addEventListener('mouseleave', () => tip.hide());
+    sp = { dots };
+    paint();
+  }
+  function drawHist(w) {
+    const m = { l: 14, r: 14, t: 10, b: 34 }, h = 300;
+    const svg = newSVG(hc, w, h);
+    const x = scale(-8, 8, m.l, w - m.r);
+    const mx = Math.sqrt(Math.max(...hist));
+    const y = (v) => (h - m.b) - Math.sqrt(v) / mx * (h - m.b - m.t);
+    axisX(svg, x, [-8, -6, -4, -2, 0, 2, 4, 6, 8], h - m.b, (v) => (v > 0 ? '+' : '') + v);
+    label(svg, '分数（σ）→', { x: w - m.r, y: h - 4, 'text-anchor': 'end' });
+    const bw = (w - m.l - m.r) / hist.length;
+    const bars = hist.map((v, i) => {
+      const lo = -8 + i * 0.1;
+      return { lo, hi: lo + 0.1, r: svgEl('rect', { x: (x(lo) + 0.2).toFixed(1), y: y(v).toFixed(1), width: Math.max(0.5, bw - 0.4).toFixed(2), height: Math.max(v ? 1.5 : 0, (h - m.b) - y(v)).toFixed(1) }, svg) };
+    });
+    const lines = [0, 1].map(() => svgEl('line', { y1: m.t, y2: h - m.b, stroke: 'var(--ink)', 'stroke-dasharray': '3 3', 'stroke-width': 1 }, svg));
+    const labs = [0, 1].map((i) => label(svg, '', { y: m.t + 12, 'text-anchor': i ? 'start' : 'end', style: 'font-size: 11px; font-weight: 500' }));
+    hp = { bars, lines, labs, x };
+    paint();
+  }
+  function paint() {
+    let dark = 0, light = 0;
+    hist.forEach((v, i) => { const lo = -8 + i * 0.1; if (lo >= t - 1e-9) dark += v; else if (lo + 0.1 <= -t + 1e-9) light += v; });
+    $('#f-val').textContent = t.toFixed(1);
+    $('#f-readout').innerHTML = `<span>偏深 <b style="color: var(--accent)">${dark}</b></span><span>偏浅 <b style="color: var(--cool)">${light}</b></span><span>占 ${total.toLocaleString()} 字的 <b>${fmtPct((dark + light) / total, 2)}</b></span>`;
+    if (sp) sp.dots.forEach((d) => {
+      const s = d._p[2], f = Math.abs(s) >= t;
+      d.setAttribute('r', f ? 3.2 : 1.6);
+      d.setAttribute('fill', f ? (s > 0 ? 'var(--accent)' : 'var(--cool)') : 'var(--ink-3)');
+      d.setAttribute('fill-opacity', f ? 0.95 : 0.4);
+    });
+    if (hp) {
+      hp.bars.forEach(({ lo, hi, r }) => r.setAttribute('fill', lo >= t - 1e-9 ? 'var(--accent)' : hi <= -t + 1e-9 ? 'var(--cool)' : 'var(--ink-3)'));
+      [-t, t].forEach((v, i) => { const X = hp.x(v); hp.lines[i].setAttribute('x1', X); hp.lines[i].setAttribute('x2', X); hp.labs[i].setAttribute('x', X + (i ? 5 : -5)); hp.labs[i].textContent = (i ? '+' : '−') + t.toFixed(1); });
+    }
+  }
+  slider.addEventListener('input', () => { t = +slider.value; paint(); });
+  onResize(sc, drawScatter);
+  onResize(hc, drawHist);
+}
+
+function gallery(D) {
+  const box = $('#gallery');
+  const render = (which) => {
+    box.innerHTML = D.gallery[which].map((f) => `
+      <div class="fcard">
+        <div class="main">${glyphSVG(f.g, { frame: true })}</div>
+        <div class="info">
+          <span class="score ${f.score > 0 ? 'dark' : 'light'}">${f.score > 0 ? '+' : ''}${f.score.toFixed(1)}σ</span>
+          <span class="ch">${f.c} <span class="mono" style="font-size: 0.75rem; color: var(--ink-3)">${f.strokes ?? '?'} 画</span></span>
+          <span>覆盖率 <b class="mono">${fmtPct(f.actual)}</b></span>
+          <span>预期 <b class="mono">${fmtPct(f.expected)}</b> (${((f.actual - f.expected) / f.expected * 100 > 0 ? '+' : '')}${((f.actual - f.expected) / f.expected * 100).toFixed(0)}%)</span>
+          <span>位置 <span class="mono">${f.pos >= 0 ? '+' : ''}${f.pos.toFixed(2)}</span></span>
+        </div>
+        <div class="near"><span class="near-label">位置相同、拟合良好的字</span>${f.near.map((n) => `<figure><div class="g">${glyphSVG(n.g)}</div><figcaption>${n.score > 0 ? '+' : ''}${n.score.toFixed(1)}</figcaption></figure>`).join('')}</div>
+      </div>`).join('');
+  };
+  pair($('#g-dark'), $('#g-light'), (i) => render(i ? 'light' : 'dark'));
+  render('dark');
+}
+
+function csv(D) {
+  const tb = $('#csv tbody');
+  tb.innerHTML = D.csvRows.map((r) => {
+    const res = r.actual - r.exp;
+    const cls = r.score >= 3 ? 'pos' : r.score <= -3 ? 'neg' : '';
+    return `<tr><td class="c">${r.c}</td><td>${r.strokes ?? ''}</td><td>${r.pos >= 0 ? '+' : ''}${r.pos.toFixed(2)}</td><td>${r.actual.toFixed(3)}</td><td>${r.exp.toFixed(3)}</td><td>${res >= 0 ? '+' : ''}${res.toFixed(3)}</td><td class="${cls}">${r.score >= 0 ? '+' : ''}${r.score.toFixed(2)}</td></tr>`;
+  }).join('');
+}
+
+// Validation
+function validation(D) {
+  // Splits
+  const N = 60;
+  const rnd = (i) => { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); };
+  const splits = [
+    ['一级 → 二、三级', '用 3500 个一级字拟合，预测 4600 个二、三级字。', (i) => rnd(i) > 0.43],
+    ['3000 → 9169 其余', '用 3000 个字拟合，预测 9169 字符集中其余的 6169 个。', (i) => rnd(i + 7) > 0.33],
+    ['最深 / 最浅 10%', '隐藏参考排序的一端，检验曲线向外延伸的效果。', (i) => i >= N * 0.9],
+    ['最密 / 最简单 10%', '按笔画数隐藏字，检验是否随繁简产生偏差。', (i) => rnd(i + 3) > 0.9],
+  ];
+  $('#splits').innerHTML = splits.map(([t, d, f]) => `<div class="split"><div class="cells">${Array.from({ length: N }, (_, i) => `<i class="${f(i) ? 'test' : ''}"></i>`).join('')}</div><span class="t">${t}</span><span class="d">${d}</span></div>`).join('');
+  const lg = document.createElement('div'); lg.className = 'legend';
+  lg.innerHTML = '<span><i class="dot" style="background: var(--ink-3); opacity: .45"></i>用于拟合曲线的字</span><span><i class="dot" style="background: var(--accent)"></i>需要预测的隐藏字</span><span>格子按参考位置从浅到深排列。</span>';
+  $('#splits').before(lg);
+
+  // Learning curve chart
+  let col = 1;
+  const models = [['linear', '直线', 'var(--ink-3)'], ['spline k3', '3 个节点', 'var(--accent)'], ['spline k5', '5 个节点', 'var(--ink)']];
+  const vc = $('#v-curve');
+  let vparts;
+  function drawCurve(w) {
+    const m = { l: 44, r: 70, t: 12, b: 34 }, h = 260;
+    const svg = newSVG(vc, w, h);
+    const x = scale(Math.log(50), Math.log(3000), m.l, w - m.r);
+    const y = scale(0.021, 0.034, h - m.b, m.t);
+    axisY(svg, y, [0.022, 0.025, 0.028, 0.031, 0.034], m.l, w - m.r, (v) => (v * 100).toFixed(1) + '%');
+    axisX(svg, (v) => x(Math.log(v)), [50, 100, 300, 1000, 3000], h - m.b, (v) => String(v));
+    label(svg, '已做字数（对数刻度）→', { x: w - m.r, y: h - 4, 'text-anchor': 'end' });
+    const lines = models.map(([k, n, c]) => ({
+      k, path: svgEl('path', { fill: 'none', stroke: c, 'stroke-width': 2.5 }, svg),
+      dots: D.lcurve[k].map(() => svgEl('circle', { r: 3.5, fill: c }, svg)),
+      lab: label(svg, n, { x: w - m.r + 8, style: `fill: ${c}; font-weight: 500` }),
+    }));
+    vparts = { x, y, lines, prev: null };
+    paintCurve(false);
+  }
+  function paintCurve(animate) {
+    const { x, y, lines } = vparts;
+    const targetY = lines.map(({ k }) => D.lcurve[k].map((r) => y(r[col])));
+    const fromY = vparts.prev || targetY;
+    const paint = (kk) => lines.forEach((l, i) => {
+      const ys = targetY[i].map((v, j) => lerp(fromY[i][j], v, kk));
+      const xs = D.lcurve[l.k].map((r) => x(Math.log(r[0])));
+      l.path.setAttribute('d', xs.map((xx, j) => (j ? 'L' : 'M') + xx.toFixed(1) + ',' + ys[j].toFixed(1)).join(''));
+      l.dots.forEach((d, j) => { d.setAttribute('cx', xs[j]); d.setAttribute('cy', ys[j]); });
+      const ly = ys[ys.length - 1];
+      l.lab.setAttribute('y', ly + 4 + (i - 1) * 12 * (col === 1 ? 1 : 0.4));
+    });
+    if (animate) tween(vc, 700, paint); else paint(1);
+    vparts.prev = targetY;
+  }
+  pair($('#v-all'), $('#v-dark'), (i) => { col = i ? 2 : 1; paintCurve(true); });
+  onResize(vc, drawCurve);
+
+  // Count chart
+  const cc = $('#v-count');
+  const order = ['1', '2', '4', '8', '16', 'all'];
+  const counts = order.map((k) => D.count.find((r) => r[0] === k));
+  onResize(cc, (w) => {
+    const m = { l: 44, r: 10, t: 22, b: 34 }, h = 260;
+    const svg = newSVG(cc, w, h);
+    const y = scale(0, 0.035, h - m.b, m.t);
+    axisY(svg, y, [0, 0.01, 0.02, 0.03], m.l, w - m.r, (v) => (v * 100).toFixed(0) + '%');
+    const bw = (w - m.l - m.r) / counts.length;
+    counts.forEach(([k, v], i) => {
+      const x0 = m.l + i * bw + bw * 0.18;
+      svgEl('rect', { x: x0, y: y(v), width: bw * 0.64, height: y(0) - y(v), fill: k === 'all' ? 'var(--accent)' : 'var(--ink)', rx: 2 }, svg);
+      label(svg, (v * 100).toFixed(1) + '%', { x: x0 + bw * 0.32, y: y(v) - 6, 'text-anchor': 'middle', style: 'fill: var(--ink); font-weight: 500' });
+      label(svg, k === 'all' ? '全部 36' : k, { x: x0 + bw * 0.32, y: h - m.b + 15, 'text-anchor': 'middle' });
+    });
+    label(svg, '参考家族数', { x: w - m.r, y: h - 4, 'text-anchor': 'end' });
+  });
+
+  // Normalization chart
+  const nc = $('#v-norm');
+  const panels = [['L1 → L2–3', '二、三级字'], ['dark 10%', '最深 10%'], ['light 10%', '最浅 10%']];
+  const norms = [['normal_score', '正态分数'], ['robust_z', '稳健 z 分数'], ['ratio', '比值']];
+  const get = (n, mo, s) => (D.norms.find((r) => r[0] === n && r[1] === mo && r[2] === s) || [])[3];
+  onResize(nc, (w) => {
+    const narrow = w < 640;
+    const cols = narrow ? 1 : 3;
+    const pw = (w - (cols - 1) * 20) / cols, ph = 150;
+    const rowsN = Math.ceil(panels.length / cols);
+    const svg = newSVG(nc, w, rowsN * (ph + 16));
+    panels.forEach(([s, title], pi) => {
+      const ox = (pi % cols) * (pw + 20), oy = Math.floor(pi / cols) * (ph + 16);
+      const g = svgEl('g', { transform: `translate(${ox},${oy})` }, svg);
+      label(g, title, { x: 0, y: 12, style: 'fill: var(--ink); font-weight: 500; font-size: 12px' });
+      const m = { l: 96, r: 44, t: 24 };
+      const x = scale(0, 0.08, m.l, pw - m.r);
+      norms.forEach(([n, nn], i) => {
+        const y0 = m.t + i * 40;
+        label(g, nn, { x: m.l - 8, y: y0 + 18, 'text-anchor': 'end' });
+        [['linear', 'var(--ink-3)'], ['spline k5', 'var(--ink)']].forEach(([mo, c], j) => {
+          const v = get(n, mo, s); if (v == null) return;
+          svgEl('rect', { x: m.l, y: y0 + 4 + j * 15, width: x(v) - m.l, height: 12, fill: c, rx: 2 }, g);
+          label(g, (v * 100).toFixed(1) + '%', { x: x(v) + 4, y: y0 + 14 + j * 15, style: 'font-size: 10px' });
+        });
+      });
+    });
+  });
+}
+})();
+</script>
