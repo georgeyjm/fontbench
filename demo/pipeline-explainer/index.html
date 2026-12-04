@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>FontBench 流程</title>
+<title>汉字黑度解密｜流程</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -212,8 +212,8 @@ input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
 @media (max-width: 480px) { .refchar .big { font-size: 3rem; width: 3.6rem; } }
 
 /* Gallery */
-.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0.9rem; }
-.fcard { border: 1px solid var(--rule); border-radius: 10px; padding: 0.8rem; display: grid; grid-template-columns: 6.5rem 1fr; gap: 0.5rem 0.9rem; background: var(--paper); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 0.9rem; }
+.fcard { border: 1px solid var(--rule); border-radius: 10px; padding: 0.8rem; display: grid; gap: 0.6rem; background: var(--paper); }
 .fcard .main { aspect-ratio: 1; }
 .fcard svg { width: 100%; height: 100%; display: block; }
 .fcard .frame { fill: none; stroke: var(--rule); vector-effect: non-scaling-stroke; }
@@ -229,6 +229,37 @@ input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
 .fcard .near path { fill: var(--ink-2); }
 .fcard .near figcaption { font: 400 0.68rem/1 var(--font-mono); color: var(--ink-3); text-align: center; }
 .near-label { grid-column: 1 / -1; font: 500 0.66rem/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+
+/* Gallery: the flagged glyph in line with its neighbours, same size and ink */
+.fcard .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.8rem; font-size: 0.8rem; color: var(--ink-2); }
+.fcard .row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem; }
+.fcard .row figure { margin: 0; display: grid; gap: 0.25rem; }
+.fcard .row .g { aspect-ratio: 1; }
+.fcard .row path { fill: var(--ink-3); opacity: 0.55; transition: fill 0.2s, opacity 0.2s; }
+.fcard .row .hit path, .fcard:hover .row path, .fcard:focus-within .row path { fill: var(--ink); opacity: 1; }
+.fcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fcard .row figcaption { font: 400 0.72rem/1.2 var(--font-mono); color: var(--ink-3); text-align: center; }
+.fcard .row figcaption .c { font-family: var(--font-cjk); color: var(--ink-2); }
+.fcard .row .hit figcaption { font-weight: 600; }
+.fcard .row .hit.dark figcaption, .fcard .row .hit.dark figcaption .c { color: var(--accent); }
+.fcard .row .hit.light figcaption, .fcard .row .hit.light figcaption .c { color: var(--cool); }
+
+/* Knot swatch */
+.legend i.knot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink); background: var(--panel); box-sizing: border-box; }
+
+/* Data-flow diagram */
+.flowwrap { overflow-x: auto; }
+.flowwrap svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.df-box rect { fill: var(--panel); stroke: var(--ink-3); stroke-width: 1.2; }
+.df-box.hl rect { stroke: var(--accent); stroke-width: 2; }
+.df-t { font: 600 15px/1 var(--font-body); fill: var(--ink); text-anchor: middle; }
+.df-s { font: 400 12px/1 var(--font-body); fill: var(--ink-2); text-anchor: middle; }
+.df-ex { font: 500 12px/1 var(--font-mono); fill: var(--accent); text-anchor: middle; }
+.df-lane { font: 500 12px/1 var(--font-mono); letter-spacing: 0.04em; }
+.df-a { fill: none; stroke: var(--ink-2); stroke-width: 1.5; marker-end: url(#df-arrow); }
+.df-a.df-acc { stroke: var(--accent); marker-end: url(#df-arrow-acc); }
+.df-box.sel rect { stroke: var(--cool); stroke-width: 2; }
+.df-al { font: 400 11px/1 var(--font-body); fill: var(--ink-2); text-anchor: middle; }
 
 /* Table */
 .tablewrap { overflow-x: auto; }
@@ -264,50 +295,89 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
     <li><a href="#overview"><span class="n">00</span>概览</a></li>
     <li><a href="#measure"><span class="n">1</span>测量</a></li>
     <li><a href="#normalize"><span class="n">2</span>标准化</a></li>
-    <li><a href="#choose"><span class="n">3</span>选择参考字体</a></li>
-    <li><a href="#build"><span class="n">4</span>构建参考</a></li>
+    <li><a href="#build"><span class="n">3</span>构建参考</a></li>
+    <li><a href="#choose"><span class="n">4</span>选择参考字体</a></li>
     <li><a href="#curve"><span class="n">5</span>灰度曲线</a></li>
     <li><a href="#compare"><span class="n">6</span>比较</a></li>
     <li><a href="#report"><span class="n">7</span>报告</a></li>
-    <li><a href="#validation"><span class="n">✓</span>是否可靠</a></li>
+    <li><a href="#validation"><span class="n">✓</span>验证</a></li>
     <li><a href="#open"><span class="n">?</span>待解决问题</a></li>
   </ol>
 </nav>
 
 <header class="hero wide" id="overview">
   <div class="col prose" style="margin-inline: 0; max-width: 46rem;">
-    <div class="eyebrow">FontBench · 灰度检查如何运作</div>
-    <h1>这个字是不是太<em>黑</em>了？</h1>
-    <p class="lead">中文字体往往是几百字几百字地做，很难看出「鬣」放在「口」旁边灰度是否合适。FontBench 用数字来回答：它从做得好的黑体中学出每个字从浅到深的排序，把这个排序套用到你的字体上，然后告诉你已做的字里哪些偏了，未做的字应该有多黑。</p>
+    <div class="eyebrow">汉字黑度解密 · 灰度检查流程</div>
+    <h1>汉字黑度解密</h1>
+    <p class="lead">中文字体通常分批制作，仅凭目测难以判断「鬣」与「口」的灰度是否协调。FontBench 从一组参考黑体中估计每个字的相对灰度，据此拟合待检查字体（下称目标字体）的灰度曲线，标记偏离曲线的字，并预测未做字的覆盖率。</p>
   </div>
 
   <div class="strip-wrap">
     <div class="eyebrow" style="margin-bottom: 0.8rem;">参考灰度序列，从浅到深</div>
     <div class="strip" id="strip"><div class="loading" style="grid-column: 1 / -1;">正在加载字形…</div></div>
     <div class="strip-axis"><span>浅</span><span class="bar"></span><span>深</span></div>
-    <div class="strip-tip" id="strip-tip">从 3500 个一级字中沿排序等距取出 36 个，以思源黑体 Regular 显示。鼠标悬停在字上可查看其位置。</div>
+    <div class="strip-tip" id="strip-tip">一级字按参考位置排序后等距取 36 个，字形为思源黑体 Regular。悬停显示参考位置。</div>
     <div class="strip-scan" id="strip-scan"></div>
   </div>
 
   <div class="outputs">
-    <div><h3>对已做的字</h3><p>当一个字明显比你的字体自身规律所要求的更深或更浅时，给出标记。</p></div>
-    <div><h3>对未做的字</h3><p>给出预测的覆盖率，让你在动手之前就知道这个字应该有多黑。</p></div>
-    <div><h3>不使用什么</h3><p>笔画数。曾尝试用笔画数预测黑度，但已否决；它在报告中只作为描述性的一列保留。</p></div>
+    <div><h3>已做的字</h3><p>标记明显偏离本字体灰度曲线的字。</p></div>
+    <div><h3>未做的字</h3><p>给出预期覆盖率，作为制作时的参考值。</p></div>
   </div>
 
   <div style="display: grid; gap: 0.6rem; margin-top: 1rem;">
-    <div class="eyebrow">七步流程 · 点击跳转</div>
+    <div class="eyebrow">流程 · 点击跳转</div>
     <div class="flow" id="flow">
       <div class="flow-line"><i></i></div>
-      <a href="#measure"><span class="dot"></span><span class="who ref">所有字体</span><span class="t">测量</span><span class="d">每个字的墨迹面积 ÷ 字框面积。</span></a>
-      <a href="#normalize"><span class="dot"></span><span class="who ref">所有字体</span><span class="t">标准化</span><span class="d">每款字体用自己的尺子，不同字重才能比较。</span></a>
-      <a href="#choose"><span class="dot"></span><span class="who ref">参考字体</span><span class="t">选择</span><span class="d">挑选黑度与你的字体接近的参考字体。</span></a>
-      <a href="#build"><span class="dot"></span><span class="who ref">参考字体</span><span class="t">构建</span><span class="d">每个字得到一个从浅到深的位置。</span></a>
-      <a href="#curve"><span class="dot"></span><span class="who tgt">你的字体</span><span class="t">灰度曲线</span><span class="d">你的字体如何把位置变成覆盖率。</span></a>
-      <a href="#compare"><span class="dot"></span><span class="who tgt">你的字体</span><span class="t">比较</span><span class="d">实际对预期，打分并标记。</span></a>
-      <a href="#report"><span class="dot"></span><span class="who tgt">你的字体</span><span class="t">报告</span><span class="d">一个供肉眼检查的页面，加一个 CSV。</span></a>
+      <a href="#measure"><span class="dot"></span><span class="who ref">所有字体</span><span class="t">测量</span><span class="d">墨迹面积 ÷ 字框面积</span></a>
+      <a href="#normalize"><span class="dot"></span><span class="who ref">所有字体</span><span class="t">标准化</span><span class="d">按各字体自身分布换算，消除字重差异</span></a>
+      <a href="#build"><span class="dot"></span><span class="who ref">参考字体</span><span class="t">构建</span><span class="d">参考字体标准化值的中位数</span></a>
+      <a href="#choose"><span class="dot"></span><span class="who ref">参考字体</span><span class="t">选择</span><span class="d">选取与目标字体黑度相近的字体</span></a>
+      <a href="#curve"><span class="dot"></span><span class="who tgt">目标字体</span><span class="t">灰度曲线</span><span class="d">参考位置到目标覆盖率的映射</span></a>
+      <a href="#compare"><span class="dot"></span><span class="who tgt">目标字体</span><span class="t">比较</span><span class="d">实际与预期之差，换算为分数</span></a>
+      <a href="#report"><span class="dot"></span><span class="who tgt">目标字体</span><span class="t">报告</span><span class="d">HTML 检查页与 CSV</span></a>
     </div>
   </div>
+
+  <figure class="fig dataflow">
+    <div class="fig-head">
+      <div class="fig-title">数据流：以「永」为例</div>
+    </div>
+    <div class="flowwrap">
+      <svg viewBox="0 0 980 410" role="img" aria-label="语料库每款字体的覆盖率换成稳健 z 分数；按目标字体的黑度选出参考字体，只对它们的 z 分数取中位数，得到参考位置；目标字体用已做的字拟合灰度曲线，把参考位置变成预期覆盖率；已做的字用实际值与预期比较得到分数，未做的字以预期为预测。">
+        <defs>
+          <marker id="df-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink-2)"/></marker>
+          <marker id="df-arrow-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+        </defs>
+        <text x="10" y="22" class="df-lane" style="fill: var(--cool)">语料库字体（逐款计算）</text>
+        <line x1="10" y1="158" x2="970" y2="158" stroke="var(--rule)" stroke-dasharray="4 5"/>
+        <text x="10" y="186" class="df-lane" style="fill: var(--accent)">目标字体</text>
+
+        <g class="df-box"><rect x="10" y="40" width="170" height="86" rx="8"/><text x="95" y="70" class="df-t">覆盖率</text><text x="95" y="92" class="df-s">墨迹面积 ÷ 字框面积</text><text x="95" y="112" class="df-s">第 1 步</text></g>
+        <g class="df-box"><rect x="230" y="40" width="170" height="86" rx="8"/><text x="315" y="70" class="df-t">稳健 z 分数</text><text x="315" y="92" class="df-s">相对本字体的中位数</text><text x="315" y="112" class="df-s">第 2 步</text></g>
+        <g class="df-box sel"><rect x="450" y="40" width="170" height="86" rx="8"/><text x="535" y="64" class="df-t">选择参考字体</text><text x="535" y="84" class="df-s">其他家族，每族一个母版</text><text x="535" y="101" class="df-s">黑度在目标的 1.5 倍以内</text><text x="535" y="118" class="df-ex" id="df-sel"></text></g>
+        <g class="df-box"><rect x="670" y="40" width="150" height="86" rx="8"/><text x="745" y="70" class="df-t">参考位置</text><text x="745" y="92" class="df-s">第 3 步 · 每个字一个</text><text x="745" y="112" class="df-ex" id="df-pos"></text></g>
+        <path d="M180,83 H228" class="df-a"/>
+        <path d="M400,83 H448" class="df-a"/>
+        <path d="M620,83 H668" class="df-a"/><text x="644" y="74" class="df-al">中位数</text>
+
+        <g class="df-box"><rect x="10" y="200" width="170" height="86" rx="8"/><text x="95" y="230" class="df-t">已做的字的覆盖率</text><text x="95" y="252" class="df-s">不做标准化</text><text x="95" y="274" class="df-ex" id="df-act"></text></g>
+        <g class="df-box"><rect x="670" y="200" width="150" height="86" rx="8"/><text x="745" y="230" class="df-t">灰度曲线</text><text x="745" y="252" class="df-s">位置 → 目标覆盖率</text><text x="745" y="274" class="df-ex" id="df-curve"></text></g>
+        <g class="df-box hl"><rect x="845" y="200" width="125" height="86" rx="8"/><text x="907" y="230" class="df-t">预期覆盖率</text><text x="907" y="252" class="df-s">曲线上的值</text><text x="907" y="274" class="df-ex" id="df-exp"></text></g>
+        <path d="M180,214 H535 V128" class="df-a df-acc"/><text x="300" y="207" class="df-al" style="fill: var(--accent)">目标字体的黑度（第 4 步）</text>
+        <path d="M180,258 H668" class="df-a"/><text x="425" y="250" class="df-al">第 5 步：用已做的字拟合</text>
+        <path d="M745,126 V198" class="df-a"/><text x="753" y="166" class="df-al" style="text-anchor: start">作为横坐标</text>
+        <path d="M820,243 H843" class="df-a"/>
+
+        <g class="df-box"><rect x="670" y="318" width="150" height="80" rx="8"/><text x="745" y="344" class="df-t">已做的字：分数</text><text x="745" y="364" class="df-s">(实际 − 预期) ÷ 残差尺度</text><text x="745" y="384" class="df-ex" id="df-score"></text></g>
+        <g class="df-box"><rect x="845" y="318" width="125" height="80" rx="8"/><text x="907" y="344" class="df-t">未做的字</text><text x="907" y="364" class="df-s">以预期值为预测</text></g>
+        <path d="M95,286 V358 H668" class="df-a"/><text x="380" y="349" class="df-al">实际值（第 6 步）</text>
+        <path d="M865,286 C865,330 845,358 822,358" class="df-a"/>
+        <path d="M930,286 V316" class="df-a"/>
+      </svg>
+    </div>
+    <figcaption>上行：语料库各字体的覆盖率换算为稳健 z 分数；按目标字体的黑度（以原始覆盖率比较）选出参考字体，对其 z 分数取中位数，得到参考位置。参考字体不同，位置也不同：以为 ExtraLight 选出的 12 款计算，「一」为 −4.5，「鬣」为 +2.1；以为 Heavy 选出的 10 款计算，分别为 −6.2 和 +1.1。下行：目标字体的覆盖率不做标准化，与参考位置配对后拟合灰度曲线，曲线在某一参考位置上的值即该字的预期覆盖率。已做的字以实际值与预期比较，未做的字以预期值为预测。</figcaption>
+  </figure>
 </header>
 
 <main>
@@ -316,15 +386,14 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
 <section class="step wide" id="measure">
   <div class="col step-head" style="margin-inline: 0;">
     <div class="eyebrow"><b>第 1 步</b> / 7 · 测量</div>
-    <h2>覆盖率：字框里有多少是墨</h2>
+    <h2>覆盖率：墨迹占字框的比例</h2>
   </div>
   <div class="col prose" style="margin-inline: 0;">
-    <p>每个字形得到一个数：<b>覆盖率</b>，即墨迹面积除以字框面积。字框是字宽乘以从下伸线到上伸线（descender 到 ascender）的全高，所以同一款字体里每个字的字框高度都一样。重叠的轮廓会先合并，避免同一块墨迹被重复计算。</p>
-    <p>面积直接从轮廓精确计算，从不经过像素渲染。它可以读取 <code>.glyphs</code> 源文件（每个母版）和已生成的 TTF/OTF 字体（可变字体的每个命名实例）。</p>
+    <p>每个字形记一个值：<b>覆盖率</b>，即墨迹面积除以字框面积。输入可以是 <code>.glyphs</code> 源文件（按母版）或 TTF/OTF（可变字体按命名实例）。</p>
   </div>
   <figure class="fig">
     <div class="fig-head">
-      <div class="fig-title">思源黑体七个字重下的五个字</div>
+      <div class="fig-title">思源黑体七个字重中的五个字</div>
       <div class="readout"><span>母版 <b id="w-name">Regular</b></span></div>
     </div>
     <div class="glyph-row" id="w-cards"><div class="loading" style="grid-column: 1/-1">正在加载轮廓…</div></div>
@@ -332,7 +401,7 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
       <div class="slider"><span class="ctl-label">字重</span><input type="range" id="w-slider" min="0" max="6" step="1" value="3" aria-label="字重"></div>
       <div class="weights-ticks" id="w-ticks"></div>
     </div>
-    <figcaption>真实轮廓与实测覆盖率。虚线框是字框。右侧小方块是相同覆盖率的均匀灰色，大致相当于远看时这个字的灰度。<span id="w-note"></span></figcaption>
+    <figcaption>实测轮廓与覆盖率。虚线框为字框；色块为同等覆盖率的均匀灰，近似远观时的灰度。<span id="w-note"></span></figcaption>
   </figure>
 </section>
 
@@ -340,12 +409,12 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
 <section class="step wide" id="normalize">
   <div class="col step-head" style="margin-inline: 0;">
     <div class="eyebrow"><b>第 2 步</b> / 7 · 标准化</div>
-    <h2>每款字体用自己的尺子</h2>
+    <h2>按字体自身分布标准化</h2>
   </div>
   <div class="col prose" style="margin-inline: 0;">
-    <p>原始覆盖率混合了两件事：字体整体有多粗，以及一个字在这款字体<b>内部</b>有多黑。为了把两者分开，每款字体只和自己比较。FontBench 以《通用规范汉字表》一级字（3500 字）作为固定的尺子，求出这些字覆盖率的中位数和典型离散程度，再把每个字表示为「比本字体的中位数高或低几个典型离散」。</p>
+    <p>原始覆盖率同时反映字体的整体字重和字在字体内部的相对灰度。为分离二者，每款字体以《通用规范汉字表》一级字（3500 字）为基准，计算覆盖率的中位数和离散程度，再将每个字表示为偏离中位数的离散单位数。</p>
     <div class="formula">标准化值 = (覆盖率 <span class="k">−</span> 中位数) <span class="k">÷</span> (IQR <span class="k">÷</span> 1.349)</div>
-    <p class="muted">IQR（四分位距）是中间一半字形的覆盖率范围。除以 1.349 后，它就和标准差可比；但与标准差不同，少数极端的字无法把它拉大。统计上这叫<b>稳健 z 分数</b>（robust z-score）。</p>
+    <p class="muted">IQR 为四分位距。正态分布下 IQR ÷ 1.349 等于标准差，但它不受极端值影响。这一换算即<b>稳健 z 分数</b>（robust z-score）。不采用排名的原因见第 5 步。</p>
   </div>
   <figure class="fig">
     <div class="fig-head">
@@ -357,26 +426,54 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
     </div>
     <div class="legend" id="n-legend"></div>
     <div class="chart" id="n-chart"><div class="loading">正在加载…</div></div>
-    <figcaption>上：每个字重的 3500 个一级字如何分布。下：五个字在各字重中的位置。切换到<b>标准化后</b>，两部分都会对齐：字重的影响消失了，剩下的就是每个字在本字体灰度中的位置。</figcaption>
+    <figcaption>上：各字重一级字的覆盖率分布（切换时面积不变）。下：五个字在各字重中的位置；重叠的字略作错开，线上小点为准确位置。标准化后三个字重基本重合，余下的是字在本字体内的相对灰度。</figcaption>
   </figure>
   <div class="col aside" style="margin-inline: 0;">
-    <h3>也测试过的其他尺子</h3>
-    <p>除以中位数（ratio，比值）的预测结果几乎一样。换算成百分位（normal score，正态分数）会把两端压成固定的形状，于是「一」在每款字体中都落在同一个位置，它在最浅和最深的字上表现最差。所有实验都使用稳健 z 分数；程序库默认用哪一种，仍待决定。</p>
+    <h3>其他标准化方法</h3>
+    <p>除以中位数（ratio）的预测结果与稳健 z 分数几乎相同。百分位经 Φ<sup>−1</sup> 换算（normal score）会将两端压成固定形状，「一」在所有字体中位置相同，两端预测误差最大。验证均使用稳健 z 分数；程序库的默认方法尚未确定。</p>
   </div>
 </section>
 
-<!-- 3 CHOOSE -->
-<section class="step wide" id="choose">
+<!-- 3 BUILD -->
+<section class="step wide" id="build">
   <div class="col step-head" style="margin-inline: 0;">
-    <div class="eyebrow"><b>第 3 步</b> / 7 · 选择参考字体</div>
-    <h2>挑选与你的字体相近的参考字体</h2>
+    <div class="eyebrow"><b>第 3 步</b> / 7 · 构建参考</div>
+    <h2>参考位置</h2>
   </div>
   <div class="col prose" style="margin-inline: 0;">
-    <p>语料库共有 37 个设计家族的 87 个简体黑体母版，从华康青花黑 W1（中位覆盖率 0.083）到方正兰亭黑 Heavy（0.593）。下图把思源黑体当作待检查的字体：图中思源黑体一行是 2.005 版的七个字重，语料库原有的思源黑体 Normal（1.000 版）属于同一家族，同样不参与。挑选参考字体有三条规则：</p>
+    <p>每个字的<b>参考位置</b>是各参考字体标准化值的中位数；<b>离散度</b>为 1.4826 × 中位绝对偏差（MAD），衡量参考字体之间的一致程度。</p>
+    <p>按参考位置排序即得页首的灰度序列。下例使用为思源黑体 Regular 选出的 <span class="num" data-refs></span> 款参考字体，选取方法见第 4 步。</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-head">
+      <div class="fig-title">各参考字体的标准化值（<span data-refs></span> 款）</div>
+      <div class="seg" role="group" aria-label="字" id="r-chips"></div>
+    </div>
+    <div class="refchar">
+      <div class="big" id="r-big" aria-hidden="true">永</div>
+      <div class="readout" id="r-readout"></div>
+    </div>
+    <div class="chart" id="r-chart"><div class="loading">正在加载…</div></div>
+    <figcaption>每点为一款参考字体的标准化值。竖线为中位数（参考位置），阴影为 ±1 离散度。悬停显示家族名。</figcaption>
+  </figure>
+  <div class="col aside" style="margin-inline: 0;">
+    <h3>参考的稳定性</h3>
+    <p>将参考家族随机分为两组（各 18 个）分别构建参考，两组位置的相关系数为 <b class="num">0.997</b>。组间噪声为 0.05，远小于单款字体与其余字体的典型差异（0.18），误差主要不来自参考。</p>
+  </div>
+</section>
+
+<!-- 4 CHOOSE -->
+<section class="step wide" id="choose">
+  <div class="col step-head" style="margin-inline: 0;">
+    <div class="eyebrow"><b>第 4 步</b> / 7 · 选择参考字体</div>
+    <h2>参考字体的选取</h2>
+  </div>
+  <div class="col prose" style="margin-inline: 0;">
+    <p>参考位置取决于参与计算的字体。语料库包含 37 个家族的 87 个简体黑体母版，中位覆盖率从 0.083（华康青花黑 W1）到 0.593（方正兰亭黑 Heavy）。下图以思源黑体为目标字体，其中思源黑体一行为 2.005 版的七个字重；语料库中的思源黑体 Normal（1.000 版）属同一家族，同样排除。选取规则：</p>
     <ol class="rules">
-      <li><span><b>不用自己的家族。</b>一款字体不拿它的同族字重来评判。</span></li>
-      <li><span><b>每个家族只取一个母版</b>，取黑度最接近你的字体的那个。</span></li>
-      <li><span><b>只取黑度在你的 1.5 倍以内的</b>，更浅或更深都算。如果符合的家族不足 3 个，就保留最接近的 3 个。</span></li>
+      <li><span><b>排除目标字体所属的家族。</b></span></li>
+      <li><span><b>每个家族取一个母版</b>，即黑度最接近目标字体者。</span></li>
+      <li><span><b>与目标的黑度之比在 1/1.5 至 1.5 之间。</b>不足 3 个家族时，取最接近的 3 个。</span></li>
     </ol>
   </div>
   <figure class="fig">
@@ -385,57 +482,29 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
       <div class="readout" id="c-readout"></div>
     </div>
     <div class="controls">
-      <span class="ctl-label">检查</span>
+      <span class="ctl-label">目标</span>
       <div class="seg" role="group" aria-label="目标字体" id="c-presets"></div>
     </div>
-    <div class="slider"><span class="ctl-label">或设定黑度</span><input type="range" id="c-slider" min="0" max="1000" value="500" aria-label="目标黑度"><span class="num" id="c-val" style="min-width: 3.5rem; text-align: right;"></span></div>
+    <div class="slider"><span class="ctl-label">或指定黑度</span><input type="range" id="c-slider" min="0" max="1000" value="500" aria-label="目标黑度"><span class="num" id="c-val" style="min-width: 3.5rem; text-align: right;"></span></div>
     <div class="legend">
       <span><i class="dot" style="background: var(--accent)"></i>选中的参考</span>
       <span><i class="dot" style="background: var(--ink-3)"></i>其他母版</span>
       <span><i style="background: var(--accent-soft); height: 10px;"></i>1.5× 窗口</span>
     </div>
     <div class="chart" id="c-chart"><div class="loading">正在加载…</div></div>
-    <figcaption>横轴是中位覆盖率，用对数刻度，所以 1.5× 窗口在任何位置宽度都相同。这里的黑度是每个母版的中位覆盖率。实际流程是逐字比较两款字体（见下文），遇到几乎打平的情况时可能会选中另一个母版。</figcaption>
+    <figcaption>横轴为中位覆盖率（对数刻度，1.5× 窗口宽度恒定）。图中以中位覆盖率表示黑度；实际流程逐字比较两款字体（见下），黑度相近时选中的母版可能与图中不同。</figcaption>
   </figure>
   <div class="two">
     <figure class="fig">
-      <div class="fig-title">为什么要按黑度限制？</div>
+      <div class="fig-title">黑度限制的作用</div>
       <div class="chart" id="b-chart"></div>
-      <figcaption>最密的 10% 字的平均预测偏差，按字重分组（取各目标字体的中位数）。负值表示预测得偏浅。细字体如果主要拿中等字重作参考，密字会被预测得浅 2.7%（最细的字体达 6%）。窗口把它降到 0.9%，而且对任何字重都不比不加限制差。</figcaption>
+      <figcaption>最密 10% 字的平均预测偏差，按目标字体字重分组（取中位数），负值为预测偏浅。不加限制时，细字体的参考以中等字重为主，密字预测偏浅 2.7%（最细的字体达 6%）；加 1.5× 限制后为 0.9%，且各组均不比不加限制差。</figcaption>
     </figure>
     <div class="aside" style="align-content: start;">
-      <h3>公平地比较未完成的字体</h3>
-      <p>制作中的字体通常先做简单字，所以它自身的中位覆盖率会偏浅：300 个偏简单的字偏浅 12%，300 个最简单的字偏浅 27%。这足以让苹方中粗体看起来像 Regular。</p>
-      <p>所以 FontBench 不比较中位数。它取两款字体都有的字，逐字计算覆盖率之比，再取这些比值的中位数。无论已做的字多少、多简单，这种比较都没有偏差。</p>
+      <h3>未完成字体的黑度比较</h3>
+      <p>制作中的字体多先做简单字，其中位覆盖率因此偏低：300 个偏简单的字低 12%，300 个最简单的字低 27%，足以使苹方中粗体被判为 Regular。</p>
+      <p>因此 FontBench 只在两款字体共有的字上逐字计算覆盖率之比（取对数），以其中位数作为黑度比。该估计不受已做字数量和繁简的影响。</p>
     </div>
-  </div>
-</section>
-
-<!-- 4 BUILD -->
-<section class="step wide" id="build">
-  <div class="col step-head" style="margin-inline: 0;">
-    <div class="eyebrow"><b>第 4 步</b> / 7 · 构建参考</div>
-    <h2>每个字一个位置</h2>
-  </div>
-  <div class="col prose" style="margin-inline: 0;">
-    <p>对每个字，每款参考字体贡献它在第 2 步得到的标准化值。这个字的<b>参考位置</b>就是这些值的中位数。它的<b>离散度</b>表示参考字体之间有多一致（1.4826 × 中位绝对偏差，一种稳健的标准差）。</p>
-    <p>把所有字按位置排序，就得到页首的参考灰度序列。下面的例子用的是为思源黑体 Regular 选出的 <span class="num" data-refs></span> 款参考字体。</p>
-  </div>
-  <figure class="fig">
-    <div class="fig-head">
-      <div class="fig-title"><span data-refs></span> 款参考字体为每个字「投票」</div>
-      <div class="seg" role="group" aria-label="字" id="r-chips"></div>
-    </div>
-    <div class="refchar">
-      <div class="big" id="r-big" aria-hidden="true">永</div>
-      <div class="readout" id="r-readout"></div>
-    </div>
-    <div class="chart" id="r-chart"><div class="loading">正在加载…</div></div>
-    <figcaption>每个点是一款参考字体对这个字的标准化值。竖线是中位数（即位置），阴影带是 ± 一个离散度。鼠标悬停在点上可查看家族名。</figcaption>
-  </figure>
-  <div class="col aside" style="margin-inline: 0;">
-    <h3>参考有多稳定？</h3>
-    <p>把参考家族随机分成各 18 个的两半，分别构建参考。两组位置的相关系数为 <b class="num">0.997</b>。两半之间的噪声是 0.05，而单款字体与其余字体的典型差异是 0.18。参考本身不是薄弱环节。</p>
   </div>
 </section>
 
@@ -443,24 +512,41 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
 <section class="step wide" id="curve">
   <div class="col step-head" style="margin-inline: 0;">
     <div class="eyebrow"><b>第 5 步</b> / 7 · 拟合灰度曲线</div>
-    <h2>你的字体如何把位置变成覆盖率</h2>
+    <h2>从参考位置到覆盖率</h2>
   </div>
   <div class="col prose" style="margin-inline: 0;">
-    <p>位置是相对的。要把它换算成<b>你的</b>字体的覆盖率，FontBench 把你已做的字画成散点（横轴为参考位置，纵轴为你的覆盖率），再拟合一条穿过它们的曲线。这就是你的字体的<b>灰度曲线</b>：它反映浅字和深字拉开多大差距，以及两端怎样处理。</p>
+    <p>参考位置是相对量。以目标字体已做的字为样本（横轴为参考位置，纵轴为实际覆盖率）拟合一条曲线，即目标字体的<b>灰度曲线</b>。其斜率反映浅字与深字的灰度差，两端的形状反映极浅、极深字的处理。</p>
+    <h3 style="margin-top: 1rem;">曲线为何近似直线</h3>
+    <p>若以排名为横轴（等距排列），覆盖率呈 S 形：中段字多且灰度接近，曲线平缓；两端字少且间距大，曲线陡峭。这是覆盖率分布的分位函数（逆累积分布函数），形状类似 Φ<sup>−1</sup>。</p>
+    <p>排名只保留顺序，丢失了间距。稳健 z 分数是覆盖率的线性变换，字间距离按比例保留；参考位置是其中位数，因此参考字体的覆盖率对参考位置近似线性（斜率 0.96–1.03）。目标字体的灰度分布与参考相近时，曲线也近似直线，需要拟合的主要是两端的差异。</p>
   </div>
   <figure class="fig">
     <div class="fig-head">
-      <div class="fig-title">思源黑体的三个字重，三条灰度曲线</div>
+      <div class="fig-title">同一批字，三种横轴</div>
+      <div class="seg" role="group" aria-label="横轴" id="k-modes"></div>
+    </div>
+    <div class="chart" id="k-chart"><div class="loading">正在加载…</div></div>
+    <figcaption>思源黑体 Regular 的 1500 个字，纵轴为实际覆盖率。<b>排名</b>：S 形。<b>正态分数</b>：对排名取 Φ<sup>−1</sup>，仅当覆盖率服从正态分布时为直线；汉字覆盖率分布左偏（「一」的参考位置为 −5.5），两端仍弯曲，与正态分数在两端预测误差最大的结果一致（见验证）。<b>参考位置</b>：近似直线。</figcaption>
+  </figure>
+  <figure class="fig">
+    <div class="fig-head">
+      <div class="fig-title">思源黑体三个字重的灰度曲线</div>
       <div class="seg" role="group" aria-label="字体" id="t-tabs"></div>
     </div>
     <div class="readout" id="t-readout"></div>
+    <div class="legend">
+      <span><i style="background: var(--ink); height: 3px;"></i>灰度曲线</span>
+      <span><i class="knot"></i>节点</span>
+      <span><i style="background: var(--ink); opacity: 0.08; height: 10px;"></i>外侧节点以外（线性）</span>
+      <span><i style="background: repeating-linear-gradient(90deg, var(--ink-3) 0 4px, transparent 4px 7px); height: 2px;"></i>另外两个字重</span>
+    </div>
     <div class="chart" id="t-chart"><div class="loading">正在加载…</div></div>
-    <figcaption>每个点是一个字（随机抽取 1400 个，加上所有被标记的字）。每个字重各自挑选参考字体（ExtraLight <span data-nrefs="思源黑体 ExtraLight"></span> 款、Regular <span data-nrefs="思源黑体 Regular"></span> 款、Heavy <span data-nrefs="思源黑体 Heavy"></span> 款）。粗字重不是细字重的等比放大：Heavy 的曲线越往深端越平，因为密字无法以同样的速度一直变黑；ExtraLight 正好相反，越往深端越陡。</figcaption>
+    <figcaption>每点一字（随机 1400 个及全部被标记的字）。各字重分别选取参考字体（ExtraLight <span data-nrefs="思源黑体 ExtraLight"></span> 款、Regular <span data-nrefs="思源黑体 Regular"></span> 款、Heavy <span data-nrefs="思源黑体 Heavy"></span> 款）。Heavy 的曲线在深端趋平，密字的覆盖率增长受限；ExtraLight 相反，在深端变陡。</figcaption>
   </figure>
   <div class="col prose" style="margin-inline: 0;">
-    <p>这条曲线是<b>自然三次样条</b>：可以想象成一把柔性曲线尺，固定在 3 个或 5 个点（节点）上，节点放在你的字的等距分位点处，最外侧节点之外是直线。节点越多，曲线越能弯。拟合是<b>稳健</b>的：离曲线远的字权重更小，所以它要抓出来的那些字无法把曲线拉向自己。</p>
-    <h3 style="margin-top: 1rem;">需要多少字？</h3>
-    <p>假设思源黑体 Regular 还没做完。取 N 个一级字作为「已做」的字，只用它们拟合曲线，然后预测一级字以外的所有字，看偏差有多大。</p>
+    <p>曲线为<b>自然三次样条</b>，有 3 或 5 个节点，外侧节点以外为直线。节点位于已做字参考位置的分位点（5 个节点时为第 5、27.5、50、72.5、95 百分位），因此最浅和最深各 5% 的字落在线性段上（上图阴影）。拟合采用 Huber 权重的迭代重加权最小二乘（IRLS），远离曲线的字权重降低，不会把曲线拉向自身。</p>
+    <h3 style="margin-top: 1rem;">所需字数</h3>
+    <p>模拟思源黑体 Regular 只完成 N 个字：从一级字中抽取 N 个作为已做的字（<b>红点</b>），仅用它们拟合曲线，再预测一级字以外的字（<b>灰点</b>，图中显示 900 个）。图下给出预测的平均误差。</p>
   </div>
   <figure class="fig">
     <div class="controls">
@@ -474,16 +560,16 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
     <div class="legend">
       <span><i class="dot" style="background: var(--accent)"></i>已做的字（用于拟合）</span>
       <span><i class="dot" style="background: var(--ink-3)"></i>待预测的字</span>
-      <span><i style="background: var(--ink)"></i>当前曲线</span>
-      <span><i style="background: var(--ink-3)"></i>其他曲线</span>
+      <span><i style="background: var(--ink)"></i>拟合曲线</span>
+      <span><i class="knot"></i>节点</span>
     </div>
     <div class="chart" id="l-chart"><div class="loading">正在加载…</div></div>
     <div class="readout" id="l-readout"></div>
-    <figcaption>每种设置只随机抽取一次已做的字，所以细小差异只是噪声；87 款字体的中位结果见<a href="#validation">验证部分</a>。「偏简单字」倾向于抽笔画少的字，像早期的字体那样。思源黑体的灰度曲线几乎是直的，所以在它身上直线和样条差不多；在两端弯曲的字体上，样条的优势才明显。</figcaption>
+    <figcaption>每种设置只抽样一次，细小差异属于噪声；87 款字体的中位结果见<a href="#validation">验证</a>。「偏简单字」按 1/笔画数² 加权抽样，模拟早期进度。思源黑体的曲线近似直线，直线与样条差别不大；两端弯曲明显的字体上样条更优。</figcaption>
   </figure>
   <div class="col aside" style="margin-inline: 0;">
-    <h3>在所有字体上的结论</h3>
-    <p>曲线很容易学到：50 字时误差约 2.4%，100 字时约 2.3%，300 字以后基本不再下降。直线无法贴合每款字体自己的两端：在最深的字上，无论 N 多大，它都停在约 3.1%，而样条能到约 2.8%。字少时，5 个节点略有过拟合，所以报告<b>少于 100 字时用 3 个节点，100 字及以上用 5 个</b>。</p>
+    <h3>全语料库结果</h3>
+    <p>误差在 50 字时约 2.4%，100 字时约 2.3%，300 字后基本不再下降。直线无法拟合各字体两端的形状：最深的字上误差停在约 3.1%，样条约 2.8%。字数少时 5 个节点略有过拟合，因此报告在<b>少于 100 字时用 3 个节点，否则用 5 个</b>。</p>
   </div>
 </section>
 
@@ -491,15 +577,15 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
 <section class="step wide" id="compare">
   <div class="col step-head" style="margin-inline: 0;">
     <div class="eyebrow"><b>第 6 步</b> / 7 · 比较</div>
-    <h2>实际对预期</h2>
+    <h2>实际与预期</h2>
   </div>
   <div class="col prose" style="margin-inline: 0;">
-    <p>对每个已做的字，曲线给出一个<b>预期</b>覆盖率。<b>残差</b>是实际减预期：正值表示比预期深。<b>分数</b>是残差除以本字体残差的典型大小，所以 +3 的意思是「比预期深三个典型偏差」。分数绝对值达到 3 或以上的字会被<b>标记</b>。</p>
-    <p>字体里还没有的字，以预期值作为<b>预测</b>。</p>
+    <p>曲线给出每个字的<b>预期</b>覆盖率。<b>残差</b> = 实际 − 预期，正值为偏深。<b>分数</b> = 残差 ÷ 本字体残差的稳健标准差；|分数| ≥ 3 的字被<b>标记</b>。</p>
+    <p>未做的字以预期值作为<b>预测</b>。</p>
   </div>
   <figure class="fig">
     <div class="fig-head">
-      <div class="fig-title">思源黑体 Regular：标记落在哪里</div>
+      <div class="fig-title">思源黑体 Regular 的标记</div>
       <div class="readout" id="f-readout"></div>
     </div>
     <div class="slider"><span class="ctl-label">标记阈值 |分数| ≥</span><input type="range" id="f-slider" min="2" max="5" step="0.5" value="3" aria-label="标记阈值"><span class="num" id="f-val" style="min-width: 2.5rem; text-align: right;">3.0</span></div>
@@ -507,22 +593,22 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
       <div class="chart" id="f-scatter"></div>
       <div class="chart" id="f-hist"></div>
     </div>
-    <figcaption>左：覆盖率对参考位置，被标记的字带颜色（红为偏深，蓝为偏浅），鼠标悬停可查看是哪个字。右：全部 <span data-total></span> 个字的分数。柱高用平方根刻度，让细长的两尾仍然看得见。默认阈值 3 标记了这款字体 <span data-flagpct></span> 的字；大多数字体标记 0.3–1.2%。</figcaption>
+    <figcaption>左：覆盖率对参考位置，被标记的字着色（红：偏深；蓝：偏浅），悬停显示字。右：全部 <span data-total></span> 个字的分数分布，纵轴为平方根刻度以显示两尾。阈值 3 时本字体标记 <span data-flagpct></span>；语料库多数字体为 0.3–1.2%。</figcaption>
   </figure>
   <figure class="fig">
     <div class="fig-head">
-      <div class="fig-title">偏差最大的字，与拟合良好的字并排</div>
+      <div class="fig-title">偏差最大的字与对照字</div>
       <div class="seg" role="group" aria-label="方向">
         <button type="button" id="g-dark" aria-pressed="true">比预期深</button>
         <button type="button" id="g-light" aria-pressed="false">比预期浅</button>
       </div>
     </div>
     <div class="gallery" id="gallery"><div class="loading">正在加载…</div></div>
-    <figcaption>思源黑体 Regular 的真实轮廓。每个被标记的字旁边，是四个参考位置几乎相同、拟合良好（|分数| &lt; 1）的字。报告就是这样让你用眼睛判断一个标记是否成立。</figcaption>
+    <figcaption>思源黑体 Regular 轮廓，同一比例。中间为被标记的字；两侧灰色为参考位置相近、拟合良好（|分数| &lt; 1）的对照字，按参考应与中间的字同样黑。悬停或点按卡片时全部显示为黑色，便于目视比较。</figcaption>
   </figure>
   <div class="col prose" style="margin-inline: 0;">
     <h3>标记按部件聚集</h3>
-    <p>在思源黑体 Regular 中，偏浅的标记最多的是三点水的字（<span class="cjk">滲潔漸潑濕</span>），其次是言字旁的字（<span class="cjk">譽辭謬診</span>），其中很多是繁体字形；偏深的标记集中在罒字头（<span class="cjk">罢罪</span>）和弓（<span class="cjk">弼弗</span>）。这看起来是一贯的设计取舍，而不是随机的失误。在整个语料库中，没有哪个字在超过 11 个家族（共 37 个）中被标记，所以标记描述的是字体本身，而不是参考的错误。</p>
+    <p>思源黑体 Regular 中，偏浅的标记以三点水为多（<span class="cjk">滲潔漸潑濕</span>），其次为言字旁（<span class="cjk">譽辭謬診</span>），多为繁体字形；偏深的标记集中于罒（<span class="cjk">罢罪</span>）和弓（<span class="cjk">弼弗</span>）。这更像一贯的设计处理，而非个别失误。全语料库中没有任何字在超过 11 个家族（共 37 个）中被标记，说明标记反映的是字体本身，而非参考的偏差。</p>
   </div>
   <div class="clusters">
     <div><b>門</b> 在苹方和思源黑体 Normal（1.000 版）中<span class="up">偏深</span></div>
@@ -536,15 +622,15 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
 <section class="step wide" id="report">
   <div class="col step-head" style="margin-inline: 0;">
     <div class="eyebrow"><b>第 7 步</b> / 7 · 报告</div>
-    <h2>一个供肉眼检查的页面，加一张表</h2>
+    <h2>检查页与 CSV</h2>
   </div>
   <div class="col prose" style="margin-inline: 0;">
-    <p>报告脚本为每款字体生成一个 HTML 页面，里面有散点图和曲线，以及偏差最大的字和位置相同、拟合良好的字（就像上面的卡片），另外还有一个每字一行的 CSV。它适用于任何 <code>.glyphs</code> 文件或已生成的字体；语料库全部 87 个母版的页面都已生成。字体里还没有的字，这一行只有 <b>expected</b>（预期）值，没有 actual（实际）值：这就是预测。</p>
+    <p>报告脚本为每款字体生成一个 HTML 页面（散点图、曲线、偏差最大的字及对照字）和一个每字一行的 CSV，适用于 <code>.glyphs</code> 文件和已生成的字体；语料库 87 个母版均已生成。未做的字只有 <b>expected</b>，没有 actual，即预测值。</p>
   </div>
   <figure class="fig">
-    <div class="fig-title">思源黑体 Regular CSV 中的几行</div>
+    <div class="fig-title">思源黑体 Regular 的 CSV（节选）</div>
     <div class="tablewrap"><table id="csv"><thead><tr><th>char</th><th>strokes</th><th>position</th><th>actual</th><th>expected</th><th>residual</th><th>score</th></tr></thead><tbody></tbody></table></div>
-    <figcaption>最偏浅的三个字、一个典型的字和最偏深的三个字。列名依次为：字、笔画数、参考位置、实际覆盖率、预期覆盖率、残差、分数。覆盖率是占字框的比例（0.376 即 37.6%）。</figcaption>
+    <figcaption>最偏浅的三个字、一个典型字和最偏深的三个字。各列依次为：字、笔画数、参考位置、实际覆盖率、预期覆盖率、残差、分数。覆盖率以比例表示（0.376 即 37.6%）。</figcaption>
   </figure>
 </section>
 
@@ -552,41 +638,41 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
 <section class="step wide" id="validation">
   <div class="col step-head" style="margin-inline: 0;">
     <div class="eyebrow">验证</div>
-    <h2>怎么知道它可靠？</h2>
+    <h2>留出检验</h2>
   </div>
   <div class="col prose" style="margin-inline: 0;">
-    <p>上面的每个选择都用同一种方法检验：<b>隐藏一部分字，用其余的字拟合，预测被隐藏的字，再测量偏差。</b>误差是覆盖率的平均绝对偏差，以字体的中位覆盖率为基准换算成百分比，这样细字体和粗字体可以放在一起比较。每个数字都是 87 个语料库母版的中位数。比较模型时只看被隐藏的字，从不看它们对用来训练的字拟合得多好。</p>
+    <p>以上各项选择均以留出法检验：<b>隐藏部分字，用其余的字拟合，预测隐藏的字并计算误差。</b>误差为覆盖率的平均绝对误差除以字体的中位覆盖率，以便比较不同字重。所有数字为 87 个语料库母版的中位数。模型比较只依据留出字的误差，不看训练字的拟合程度。</p>
   </div>
   <div class="splits" id="splits"></div>
   <div class="stats">
-    <div class="stat"><span class="v">≈2.3%</span><span class="l">典型预测误差。到这里就降不下去了：剩下的是每款字体自身逐字的设计差异。</span></div>
-    <div class="stat"><span class="v">0.997</span><span class="l">用两半互不重叠的家族分别构建的参考之间的相关系数。</span></div>
-    <div class="stat"><span class="v">50</span><span class="l">个已做的字就足以得到可用的灰度曲线（误差 2.4%；300 字时为 2.3%）。</span></div>
-    <div class="stat"><span class="v">0.3–1.2%</span><span class="l">默认阈值 3 下，大多数字体被标记的字所占的比例。</span></div>
+    <div class="stat"><span class="v">≈2.3%</span><span class="l">典型预测误差，主要来自各字体逐字的设计差异，更换曲线无法消除。</span></div>
+    <div class="stat"><span class="v">0.997</span><span class="l">两组互不重叠的参考家族所得位置的相关系数。</span></div>
+    <div class="stat"><span class="v">50</span><span class="l">个已做字即可拟合可用的曲线（误差 2.4%；300 字时为 2.3%）。</span></div>
+    <div class="stat"><span class="v">0.3–1.2%</span><span class="l">阈值 3 时多数字体的标记比例。</span></div>
   </div>
   <div class="two">
     <figure class="fig">
       <div class="fig-head">
         <div class="fig-title">误差与已做字数</div>
         <div class="seg" role="group" aria-label="哪些字">
-          <button type="button" id="v-all" aria-pressed="true">全部隐藏字</button>
+          <button type="button" id="v-all" aria-pressed="true">全部留出字</button>
           <button type="button" id="v-dark" aria-pressed="false">最深 10%</button>
         </div>
       </div>
       <div class="chart" id="v-curve"></div>
-      <figcaption>已做的字从一级字中随机抽取，取 87 款字体的中位数。在全部字上三条曲线相差不大；在最深的字上，直线停滞不前。</figcaption>
+      <figcaption>已做的字从一级字随机抽取，取 87 款字体的中位数。全部留出字上三种曲线相近；最深的字上直线的误差不再下降。</figcaption>
     </figure>
     <figure class="fig">
       <div class="fig-title">误差与参考家族数</div>
       <div class="chart" id="v-count"></div>
-      <figcaption>用一级字预测二、三级字。大部分改进在 8 个家族时就已经得到。</figcaption>
+      <figcaption>以一级字预测二、三级字。8 个家族时已接近全部 36 个家族的结果。</figcaption>
     </figure>
   </div>
   <figure class="fig">
-    <div class="fig-title">尺子比曲线更重要，差别主要在两端</div>
+    <div class="fig-title">标准化方法的影响大于曲线，差异集中在两端</div>
     <div class="legend"><span><i style="background: var(--ink-3); height: 8px;"></i>直线</span><span><i style="background: var(--ink); height: 8px;"></i>样条，5 个节点</span></div>
     <div class="chart" id="v-norm"></div>
-    <figcaption>按标准化方法（第 2 步）和曲线（第 5 步）分组的中位误差。在普通的字上，所有组合都在 2.25% 左右。在两端，基于百分位的正态分数表现最差，配直线时尤其明显。</figcaption>
+    <figcaption>按标准化方法（第 2 步）和曲线（第 5 步）分组的中位误差。一般的字上各组合均约 2.25%；两端以正态分数最差，配直线时尤甚。</figcaption>
   </figure>
 </section>
 
@@ -594,20 +680,20 @@ footer { padding-block: 3rem 4rem; color: var(--ink-3); font-size: 0.82rem; }
 <section class="step col" id="open" style="padding-bottom: 0;">
   <div class="step-head">
     <div class="eyebrow">尚未解决</div>
-    <h2>问题与注意事项</h2>
+    <h2>待解决问题与局限</h2>
   </div>
   <ul class="open">
-    <li><b>默认用哪把尺子？<span class="tag">待决定</span></b><span>验证结果支持稳健 z 分数，所有脚本也都用它，但程序库的默认设置仍是正态分数。</span></li>
-    <li><b>整款字体的趋势要不要标记？<span class="tag">设计问题</span></b><span>灵活的曲线会把平滑的趋势（比如所有密字都略深）当作字体的风格，而不会标记出来。这种趋势该不该标记，还没有定论。</span></li>
-    <li><b>极端字重的参考字体很少<span class="tag">数据</span></b><span>最细的字体只剩 3 款参考字体。按目标字重插值参考的方法测试过，效果并不比 1.5× 窗口好；只有加入更多极端字重的参考字体才有帮助。</span></li>
-    <li><b>尚未实现<span class="tag">以后</span></b><span>按部件汇总分数（需要项目里还没有的汉字拆分数据），以及衡量墨迹在字框内分布情况的「聚集度」指标。</span></li>
+    <li><b>默认标准化方法<span class="tag">待决定</span></b><span>验证支持稳健 z 分数，脚本均已采用；程序库默认值仍为正态分数。</span></li>
+    <li><b>整体趋势是否应标记<span class="tag">设计问题</span></b><span>样条会把平滑趋势（如所有密字整体略深）视为字体风格而不标记。是否应当标记，尚无结论。</span></li>
+    <li><b>极端字重的参考字体很少<span class="tag">数据</span></b><span>最细的字体只有 3 款参考字体。按目标字重插值参考的方法已测试，效果不优于 1.5× 窗口；需要补充极端字重的参考字体。</span></li>
+    <li><b>尚未实现<span class="tag">以后</span></b><span>按部件汇总分数（需要汉字拆分数据，项目中尚无），以及描述墨迹在字框内分布的「聚集度」指标。</span></li>
   </ul>
 </section>
 
 </main>
 
 <footer class="col">
-  图表使用 FontBench 自己的验证输出（2026 年 11 月 25–30 日的运行结果）及其 87 个母版的黑体语料库。示例字体为思源黑体（Source Han Sans SC 2.005，七个字重），它的测量、参考选择和比较都是为本页单独计算的，不在上述验证中。正文也用思源黑体排版。
+  图表数据来自 FontBench 验证输出（2026 年 11 月 25–30 日）及 87 个母版的黑体语料库。示例字体为思源黑体（Source Han Sans SC 2.005，七个字重），其测量、参考选取与比较为本页单独计算，不含在验证中。正文以思源黑体排版。
 </footer>
 
 <script>
@@ -745,7 +831,7 @@ function init(D) {
   const total = D.scoreHist.reduce((a, b) => a + b, 0), cur = D.curves[D.target.id];
   document.querySelectorAll('[data-total]').forEach((e) => (e.textContent = total.toLocaleString()));
   document.querySelectorAll('[data-flagpct]').forEach((e) => (e.textContent = (cur.flagged / cur.n * 100).toFixed(1) + '%'));
-  hero(D); measure(D); normalizeFig(D); choose(D); biasFig(D); build(D); toneCurves(D); learning(D); flags(D); gallery(D); csv(D); validation(D);
+  hero(D); dataflow(D); measure(D); normalizeFig(D); build(D); choose(D); biasFig(D); rankFig(D); toneCurves(D); learning(D); flags(D); gallery(D); csv(D); validation(D);
 }
 
 // Hero strip
@@ -770,6 +856,86 @@ function hero(D) {
   }
 }
 
+// Data-flow diagram: the worked example's numbers
+function dataflow(D) {
+  const e = D.example, r = D.refChars[e.c], cur = D.curves[D.target.id];
+  const sign = (v, d) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+  const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+  set('df-sel', `思源黑体 Regular：${D.target.refs.length} 款`);
+  set('df-pos', `${e.c}：${sign(e.pos, 2)}`);
+  set('df-act', `${e.c}：${fmtPct(e.actual)}`);
+  set('df-curve', `用 ${cur.n.toLocaleString()} 个字拟合`);
+  set('df-exp', `${e.c}：${fmtPct(e.expected)}`);
+  set('df-score', `${e.c}：${sign(e.score, 1)}，${Math.abs(e.score) >= 3 ? '标记' : '不标记'}`);
+}
+
+// Inverse standard normal CDF (Acklam's approximation, accurate to about 1e-9)
+function probit(p) {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628274631];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const lo = 0.02425;
+  if (p < lo) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  if (p > 1 - lo) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  const q = p - 0.5, r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+// 5a Rank vs reference position
+function rankFig(D) {
+  const pts = D.rank;
+  const modes = {
+    rank: { label: '排名', v: (p) => p[0], dom: [0, 1], ticks: [0, 0.25, 0.5, 0.75, 1], fmt: (t) => Math.round(t * 100) + '%', name: '排名（百分位）→' },
+    normal: { label: '正态分数', v: (p) => probit(p[0]), dom: [-3.6, 3.6], ticks: [-3, -2, -1, 0, 1, 2, 3], fmt: (t) => (t > 0 ? '+' : '') + t, name: '排名换算成正态分数 →' },
+    pos: { label: '参考位置', v: (p) => p[1], dom: [Math.min(...pts.map((p) => p[1])) - 0.2, Math.max(...pts.map((p) => p[1])) + 0.2], ticks: [-6, -4, -2, 0, 2], fmt: (t) => (t > 0 ? '+' : '') + t, name: '参考位置 →' },
+  };
+  let mode = 'rank', from = 'rank', k = 1;
+  segment($('#k-modes'), Object.entries(modes).map(([key, m]) => [key, m.label]), mode, (key) => {
+    from = mode; mode = key;
+    tween(container, 900, (t) => { k = t; paint(); });
+  });
+  const ex = D.example;
+  const container = $('#k-chart');
+  const yd = [Math.max(0, Math.min(...pts.map((p) => p[2])) - 0.02), Math.max(...pts.map((p) => p[2])) + 0.02];
+  let parts;
+  function draw(w) {
+    const m = { l: 46, r: 16, t: 10, b: 40 }, h = Math.min(380, Math.max(260, w * 0.45));
+    const svg = newSVG(container, w, h);
+    const y = scale(yd[0], yd[1], h - m.b, m.t);
+    const yt = []; for (let t = Math.ceil(yd[0] * 10) / 10; t <= yd[1]; t += 0.1) yt.push(+t.toFixed(1));
+    axisY(svg, y, yt, m.l, w - m.r, (t) => Math.round(t * 100) + '%');
+    const xs = {}, axes = {};
+    for (const [key, md] of Object.entries(modes)) {
+      xs[key] = scale(md.dom[0], md.dom[1], m.l, w - m.r);
+      axes[key] = svgEl('g', {}, svg);
+      axisX(axes[key], xs[key], md.ticks, h - m.b, md.fmt);
+      label(axes[key], md.name, { x: w - m.r, y: h - 6, 'text-anchor': 'end' });
+    }
+    label(svg, '实际覆盖率', { x: m.l, y: m.t + 4, dx: 6 });
+    const g = svgEl('g', {}, svg);
+    const dots = pts.map((p) => {
+      const c = svgEl('circle', { r: 1.8, fill: 'var(--ink-2)', 'fill-opacity': 0.4, cy: y(p[2]).toFixed(1) }, g);
+      return { c, px: Object.fromEntries(Object.entries(modes).map(([key, md]) => [key, xs[key](md.v(p))])) };
+    });
+    const exP = [ex.pct, ex.pos, ex.actual];
+    const exG = svgEl('g', {}, svg);
+    svgEl('circle', { r: 5, fill: 'var(--accent)', stroke: 'var(--panel)', 'stroke-width': 1.5 }, exG);
+    const exT = label(exG, ex.c, { x: 0, y: -10, 'text-anchor': 'middle', class: 'cjk-t', style: 'font-size: 15px; fill: var(--accent); font-weight: 600' });
+    const exX = Object.fromEntries(Object.entries(modes).map(([key, md]) => [key, xs[key](md.v(exP))]));
+    parts = { dots, axes, exG, exX, exY: y(ex.actual) };
+    paint();
+  }
+  function paint() {
+    if (!parts) return;
+    const { dots, axes, exG, exX, exY } = parts;
+    for (const d of dots) d.c.setAttribute('cx', lerp(d.px[from], d.px[mode], k).toFixed(1));
+    exG.setAttribute('transform', `translate(${lerp(exX[from], exX[mode], k).toFixed(1)},${exY.toFixed(1)})`);
+    for (const key in axes) axes[key].style.opacity = key === mode ? k : key === from ? 1 - k : 0;
+  }
+  onResize(container, draw);
+}
+
 // 1 Measure
 function measure(D) {
   const W = D.weights, chars = Object.keys(W[0].glyphs);
@@ -787,7 +953,7 @@ function measure(D) {
       card.querySelector('.bar i').style.width = (g.cov / 0.7 * 100).toFixed(1) + '%';
     });
     const lo = w.glyphs['一'].cov, hi = w.glyphs['鬣'].cov;
-    $('#w-note').innerHTML = `在 ${w.id.replace('思源黑体 ', '')} 中，「鬣」的黑度是「一」的 ${(hi / lo).toFixed(1)} 倍。从 ${W[0].id.replace('思源黑体 ', '')} 到 ${W[W.length - 1].id.replace('思源黑体 ', '')}，「一」本身变黑了 ${(W[W.length - 1].glyphs['一'].cov / W[0].glyphs['一'].cov).toFixed(1)} 倍。`;
+    $('#w-note').innerHTML = `${w.id.replace('思源黑体 ', '')}：「鬣」的覆盖率是「一」的 ${(hi / lo).toFixed(1)} 倍；从 ${W[0].id.replace('思源黑体 ', '')} 到 ${W[W.length - 1].id.replace('思源黑体 ', '')}，「一」的覆盖率增至 ${(W[W.length - 1].glyphs['一'].cov / W[0].glyphs['一'].cov).toFixed(1)} 倍。`;
   }
   slider.addEventListener('input', render);
   render();
@@ -809,61 +975,106 @@ function normalizeFig(D) {
   const rawMax = Math.ceil(Math.max(...fonts.flatMap((f) => f.v)) * 20) / 20;
   const zs = fonts.flatMap((f) => marks.map((c) => (D.normMarks[f.id][c] - f.med) / f.sd));
   const dom = { raw: [0, rawMax], z: [Math.min(-6.5, Math.floor(Math.min(...zs)) - 0.5), Math.max(4.2, Math.ceil(Math.max(...zs)) + 0.5)] };
-  const BINS = 70;
-  function hist(values, [a, b]) {
-    const h = new Array(BINS).fill(0);
-    for (const x of values) { const i = Math.floor((x - a) / (b - a) * BINS); if (i >= 0 && i < BINS) h[i]++; }
-    return h;
-  }
-  const H = {
-    raw: fonts.map((f) => hist(f.v, dom.raw)),
-    z: fonts.map((f) => hist(f.v.map((x) => (x - f.med) / f.sd), dom.z)),
-  };
-  const maxOf = (hs) => Math.max(...hs.flat());
-  const mx = { raw: maxOf(H.raw), z: maxOf(H.z) };
-  let p = 0, svg, parts;
+  // One set of bins per font, equal in standardized units. The same bins, with the same counts, are drawn on
+  // either axis: each bin edge moves from its coverage to its standardized value, and the height follows the
+  // bin's width so the area under each font stays the same. The distribution slides and stretches; it never
+  // swaps for a different one.
+  const BINS = 80, zStep = (dom.z[1] - dom.z[0]) / BINS;
+  const bins = fonts.map((f) => {
+    const counts = new Array(BINS).fill(0);
+    for (const x of f.v) { const i = Math.floor(((x - f.med) / f.sd - dom.z[0]) / zStep); if (i >= 0 && i < BINS) counts[i]++; }
+    // Light smoothing so the outline reads as a distribution, not bar noise
+    const sm = counts.map((c, i) => (0.25 * (counts[i - 1] ?? 0) + 0.5 * c + 0.25 * (counts[i + 1] ?? 0)));
+    let lo = sm.findIndex((c) => c > 0), hi = sm.length - 1 - [...sm].reverse().findIndex((c) => c > 0);
+    return { sm, lo, hi };
+  });
+  let p = 0, parts;
   const container = $('#n-chart');
   function draw(w) {
-    const m = { l: 78, r: 14, t: 8 }, hh = 170, trackH = 44, axisH = 30;
+    const m = { l: 78, r: 14, t: 8 }, hh = 170, trackH = 34, axisH = 34;
     const h = m.t + hh + axisH + trackH * 3 + 8;
-    svg = newSVG(container, w, h);
+    const svg = newSVG(container, w, h);
     const base = m.t + hh;
     const xr = scale(dom.raw[0], dom.raw[1], m.l, w - m.r), xz = scale(dom.z[0], dom.z[1], m.l, w - m.r);
     const ax1 = axisX(svg, xr, [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].filter((t) => t <= rawMax), base, (t) => Math.round(t * 100) + '%', { grid: 1, top: m.t });
     const ax2 = axisX(svg, xz, [-10, -8, -6, -4, -2, 0, 2, 4, 6].filter((t) => t >= dom.z[0] && t <= dom.z[1]), base, (t) => (t > 0 ? '+' : '') + t, { grid: 1, top: m.t });
     svgEl('line', { x1: m.l, x2: w - m.r, y1: base, y2: base, stroke: 'var(--ink-3)' }, svg);
     const axLabel = label(svg, '', { x: w - m.r, y: base + 30, 'text-anchor': 'end' });
-    const areas = fonts.map((f, i) => svgEl('path', { fill: tones[i], 'fill-opacity': opac[i], stroke: tones[i], 'stroke-width': 1.5 }, svg));
+    // Bin edges in pixels on each axis
+    const edges = fonts.map((f) => ({
+      raw: Array.from({ length: BINS + 1 }, (_, j) => xr(f.med + (dom.z[0] + j * zStep) * f.sd)),
+      z: Array.from({ length: BINS + 1 }, (_, j) => xz(dom.z[0] + j * zStep)),
+    }));
+    // Height = count / pixel width; density is monotone in p for each bin, so its maximum is at p = 0 or 1
+    let dmax = 0;
+    bins.forEach((b, i) => b.sm.forEach((c, j) => {
+      for (const k of ['raw', 'z']) { const wd = edges[i][k][j + 1] - edges[i][k][j]; if (wd > 0.01) dmax = Math.max(dmax, c / wd); }
+    }));
+    const kH = dmax > 0 ? (hh - 6) / dmax : 0;
+    const areas = fonts.map((f, i) => svgEl('path', { fill: tones[i], 'fill-opacity': opac[i], stroke: tones[i], 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, svg));
     const tracks = fonts.map((f, i) => {
       const ty = base + axisH + trackH * i + trackH / 2;
       svgEl('line', { x1: m.l, x2: w - m.r, y1: ty, y2: ty, stroke: 'var(--rule)' }, svg);
       label(svg, f.id.replace('思源黑体 ', ''), { x: m.l - 8, y: ty + 4, 'text-anchor': 'end' });
-      return marks.map((c, j) => {
-        const g = svgEl('g', {}, svg);
-        svgEl('circle', { r: 10, fill: 'var(--panel)', stroke: tones[i], 'stroke-width': 1.5 }, g);
-        const t = svgEl('text', { class: 'cjk-t', 'text-anchor': 'middle', y: 4.5, style: `font-size: 12px; fill: var(--ink)` }, g);
-        t.textContent = c;
+      const ms = marks.map((c) => {
         const raw = D.normMarks[f.id][c];
-        return { g, ty: ty + (j % 2 ? 9 : -9), xr: xr(raw), xz: xz((raw - f.med) / f.sd) };
+        const tick = svgEl('circle', { r: 2, cy: ty, fill: tones[i] }, svg);
+        return { c, tick, xr: xr(raw), xz: xz((raw - f.med) / f.sd) };
       });
+      ms.forEach((mk) => {
+        mk.g = svgEl('g', {}, svg);
+        svgEl('circle', { r: 10, fill: 'var(--panel)', stroke: tones[i], 'stroke-width': 1.5 }, mk.g);
+        const t = svgEl('text', { class: 'cjk-t', 'text-anchor': 'middle', y: 4.5, style: 'font-size: 12px; fill: var(--ink)' }, mk.g);
+        t.textContent = mk.c;
+      });
+      return { ty, ms };
     });
-    const yr = (c) => base - c / mx.raw * (hh - 6), yz = (c) => base - c / mx.z * (hh - 6);
-    const pts = fonts.map((f, i) => ({
-      raw: H.raw[i].map((c, j) => [xr(dom.raw[0] + (j + 0.5) / BINS * (dom.raw[1] - dom.raw[0])), yr(c)]),
-      z: H.z[i].map((c, j) => [xz(dom.z[0] + (j + 0.5) / BINS * (dom.z[1] - dom.z[0])), yz(c)]),
-    }));
-    parts = { areas, tracks, pts, ax1, ax2, axLabel, base, m, w };
+    parts = { areas, tracks, edges, kH, dmax, ax1, ax2, axLabel, base };
     paint();
   }
+  // Place marks on one row: each sits at its value unless it would overlap a neighbour, in which case the
+  // overlapping ones spread evenly around their mean. The small dot on the line keeps the exact value.
+  function dodge(xs, gap) {
+    const order = xs.map((x, i) => i).sort((a, b) => xs[a] - xs[b]);
+    let groups = order.map((i) => ({ ids: [i], mean: xs[i] }));
+    const place = (g) => g.ids.map((_, k) => g.mean + (k - (g.ids.length - 1) / 2) * gap);
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let k = 0; k + 1 < groups.length; k++) {
+        const a = place(groups[k]), b = place(groups[k + 1]);
+        if (b[0] - a[a.length - 1] < gap) {
+          const ids = [...groups[k].ids, ...groups[k + 1].ids];
+          groups.splice(k, 2, { ids, mean: ids.reduce((s, i) => s + xs[i], 0) / ids.length });
+          changed = true; break;
+        }
+      }
+    }
+    const out = new Array(xs.length);
+    groups.forEach((g) => place(g).forEach((x, k) => (out[g.ids[k]] = x)));
+    return out;
+  }
   function paint() {
-    const { areas, tracks, pts, ax1, ax2, axLabel, base, m, w } = parts;
+    const { areas, tracks, edges, kH, dmax, ax1, ax2, axLabel, base } = parts;
     areas.forEach((a, i) => {
-      const P = pts[i].raw.map((r, j) => [lerp(r[0], pts[i].z[j][0], p), lerp(r[1], pts[i].z[j][1], p)]);
-      a.setAttribute('d', `M${P[0][0]},${base}` + P.map((q) => `L${q[0].toFixed(1)},${q[1].toFixed(1)}`).join('') + `L${P[P.length - 1][0]},${base}Z`);
+      const { sm, lo, hi } = bins[i], E = edges[i];
+      const e = (j) => lerp(E.raw[j], E.z[j], p);
+      let d = `M${e(lo).toFixed(1)},${base}`;
+      for (let j = lo; j <= hi; j++) {
+        const x0 = e(j), x1 = e(j + 1);
+        d += `L${((x0 + x1) / 2).toFixed(1)},${(base - (x1 - x0 > 0.01 && dmax > 0 ? sm[j] / (x1 - x0) * kH : 0)).toFixed(1)}`;
+      }
+      a.setAttribute('d', d + `L${e(hi + 1).toFixed(1)},${base}Z`);
     });
-    tracks.flat().forEach((t) => t.g.setAttribute('transform', `translate(${lerp(t.xr, t.xz, p).toFixed(1)},${t.ty})`));
+    for (const { ty, ms } of tracks) {
+      const xs = ms.map((mk) => lerp(mk.xr, mk.xz, p));
+      const placed = dodge(xs, 21);
+      ms.forEach((mk, k) => {
+        mk.tick.setAttribute('cx', xs[k].toFixed(1));
+        mk.g.setAttribute('transform', `translate(${placed[k].toFixed(1)},${ty})`);
+      });
+    }
     ax1.style.opacity = 1 - p; ax2.style.opacity = p;
-    axLabel.textContent = p < 0.5 ? '覆盖率' : '标准化值（距中位数几个典型离散）';
+    axLabel.textContent = p < 0.5 ? '覆盖率' : '标准化值（稳健 z）';
   }
   onResize(container, draw);
   const go = (target) => { const from = p; tween(container, 900, (k) => { p = lerp(from, target, k); paint(); }); };
@@ -941,10 +1152,10 @@ function choose(D) {
     const { band, tlabel, X, rowEls } = parts;
     const res = pick();
     band.style.transform = `translateX(${X(state.t)}px)`;
-    tlabel.textContent = state.preset ? shortName(state.preset) : '你的字体';
+    tlabel.textContent = state.preset ? shortName(state.preset) : '目标';
     rowEls.forEach(({ r, lab, dots }) => {
       const own = r.fam === state.ex;
-      if (lab) { lab.style.fill = own ? 'var(--accent)' : 'var(--ink-2)'; lab.textContent = own ? r.fam + '（本家族）' : r.fam; }
+      if (lab) { lab.style.fill = own ? 'var(--accent)' : 'var(--ink-2)'; lab.textContent = own ? r.fam + '（目标家族）' : r.fam; }
       dots.forEach(({ c, id }) => {
         const on = res.chosen.has(id);
         c.setAttribute('fill', on ? 'var(--accent)' : own ? 'none' : 'var(--ink-3)');
@@ -1038,7 +1249,7 @@ function build(D) {
   function update(animate) {
     const r = D.refChars[cur];
     $('#r-big').textContent = cur;
-    const agree = r.spread < 0.3 ? '参考字体高度一致' : r.spread < 0.5 ? '参考字体较为一致' : '参考字体分歧较大';
+    const agree = r.spread < 0.3 ? '一致性高' : r.spread < 0.5 ? '一致性中等' : '分歧较大';
     $('#r-readout').innerHTML = `<span>位置 <b>${r.pos >= 0 ? '+' : ''}${r.pos.toFixed(2)}</b></span><span>离散度 <b>${r.spread.toFixed(2)}</b></span><span>${r.vals.length} 款字体 · ${agree}</span>`;
     if (!parts) return;
     const { x, mid, band, line, dots, L } = parts;
@@ -1066,22 +1277,20 @@ function build(D) {
 // 5a Tone curves
 function toneCurves(D) {
   const ids = Object.keys(D.curves);
-  let cur = D.target.id, prevLine = null;
+  let cur = D.target.id, swapTimer = 0;
   const names = Object.fromEntries(ids.map((id, i) => [id, id.replace('思源黑体 ', '') + ' · ' + ['细', '中', '粗'][i]]));
   segment($('#t-tabs'), ids.map((id) => [id, names[id]]), cur, (id) => { cur = id; update(true); });
   const all = ids.flatMap((id) => D.curves[id].pts);
-  const xd = [Math.min(...all.map((p) => p[0])) - 0.1, Math.max(...all.map((p) => p[0])) + 0.1];
-  const yd = [0, Math.ceil(Math.max(...all.map((p) => p[1])) * 10) / 10];
-  const grid = Array.from({ length: 120 }, (_, i) => xd[0] + (xd[1] - xd[0]) * i / 119);
-  const interp = (line, xv) => {
-    if (xv <= line[0][0]) return line[0][1];
-    for (let i = 1; i < line.length; i++) if (xv <= line[i][0]) { const [x0, y0] = line[i - 1], [x1, y1] = line[i]; return y0 + (y1 - y0) * (xv - x0) / (x1 - x0); }
-    return line[line.length - 1][1];
+  const xd = [Math.min(...ids.map((id) => D.curves[id].range[0])) - 0.1, Math.max(...ids.map((id) => D.curves[id].range[1])) + 0.1];
+  const yd = [0, Math.ceil(Math.max(...all.map((p) => p[1]), ...ids.map((id) => Math.max(...D.curves[id].full))) * 10) / 10];
+  // Each curve is sampled on one shared grid and drawn over its own glyphs' position range
+  const grid = D.curveGrid;
+  const curves = Object.fromEntries(ids.map((id) => [id, { vals: D.curves[id].full, range: D.curves[id].range }]));
+  const at = (vals, xv) => {
+    if (xv <= grid[0]) return vals[0];
+    for (let i = 1; i < grid.length; i++) if (xv <= grid[i]) return vals[i - 1] + (vals[i] - vals[i - 1]) * (xv - grid[i - 1]) / (grid[i] - grid[i - 1]);
+    return vals[vals.length - 1];
   };
-  const resampled = Object.fromEntries(ids.map((id) => {
-    const l = D.curves[id].line;
-    return [id, grid.map((g) => (g < l[0][0] || g > l[l.length - 1][0]) ? null : interp(l, g))];
-  }));
   const container = $('#t-chart');
   let parts;
   function draw(w) {
@@ -1092,23 +1301,34 @@ function toneCurves(D) {
     axisX(svg, x, [-6, -4, -2, 0, 2], h - m.b, (t) => (t > 0 ? '+' : '') + t);
     label(svg, '参考位置 →', { x: w - m.r, y: h - 6, 'text-anchor': 'end' });
     label(svg, '覆盖率', { x: m.l, y: m.t + 4, 'text-anchor': 'start', dx: 6 });
+    const shadeG = svgEl('g', { style: 'transition: opacity .35s' }, svg);
+    const shades = [0, 1].map(() => svgEl('rect', { y: m.t, height: h - m.b - m.t, fill: 'var(--ink)', 'fill-opacity': 0.06 }, shadeG));
+    const shadeL = [0, 1].map((i) => label(shadeG, '线性段', { y: h - m.b - 8, 'text-anchor': i ? 'end' : 'start', style: 'font-size: 10px; fill: var(--ink-3)' }));
     const dotsG = svgEl('g', { style: 'transition: opacity .35s' }, svg);
     const ghosts = ids.map((id) => svgEl('path', { fill: 'none', stroke: 'var(--ink-3)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }, svg));
-    const main = svgEl('path', { fill: 'none', stroke: 'var(--ink)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+    const main = svgEl('path', { fill: 'none', stroke: 'var(--ink)', 'stroke-width': 3, 'stroke-linecap': 'round', style: 'transition: opacity .3s' }, svg);
+    const knotsG = svgEl('g', { style: 'transition: opacity .3s' }, svg);
     const ends = ids.map((id) => label(svg, '', { 'text-anchor': 'end', style: 'font-size: 10px' }));
-    parts = { svg, x, y, dotsG, ghosts, main, ends, w, m };
+    parts = { svg, x, y, dotsG, ghosts, main, ends, w, m, shades, shadeL, shadeG, knotsG };
     update(false);
   }
-  const pathOf = (vals, x, y) => {
-    let d = '', pen = false;
-    vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(grid[i]).toFixed(1) + ',' + y(v).toFixed(1); pen = true; });
-    return d;
+  const pathOf = ({ vals, range: [lo, hi] }, x, y) => {
+    const pts = [[lo, at(vals, lo)], ...grid.map((g, i) => [g, vals[i]]).filter(([g]) => g > lo && g < hi), [hi, at(vals, hi)]];
+    return pts.map(([g, v], i) => (i ? 'L' : 'M') + x(g).toFixed(1) + ',' + y(v).toFixed(1)).join('');
   };
   function update(animate) {
     const c = D.curves[cur];
     $('#t-readout').innerHTML = `<span>中位覆盖率 <b>${fmtPct(c.dark)}</b></span><span>字数 <b>${c.n.toLocaleString()}</b></span><span>被标记 <b>${c.flagged}</b></span>`;
     if (!parts) return;
-    const { x, y, dotsG, ghosts, main, ends, w, m } = parts;
+    const { x, y, dotsG, ghosts, main, ends, w, m, shades, shadeL, shadeG, knotsG } = parts;
+    const drawKnots = () => {
+      const ks = c.knots, k0 = x(ks[0][0]), k1 = x(ks[ks.length - 1][0]);
+      shades[0].setAttribute('x', m.l); shades[0].setAttribute('width', Math.max(0, k0 - m.l));
+      shades[1].setAttribute('x', k1); shades[1].setAttribute('width', Math.max(0, w - m.r - k1));
+      shadeL[0].setAttribute('x', m.l + 6); shadeL[1].setAttribute('x', w - m.r - 6);
+      knotsG.innerHTML = '';
+      for (const [kx, ky] of ks) svgEl('circle', { cx: x(kx).toFixed(1), cy: y(ky).toFixed(1), r: 5, fill: 'var(--panel)', stroke: 'var(--ink)', 'stroke-width': 2 }, knotsG);
+    };
     const drawDots = () => {
       dotsG.innerHTML = '';
       for (const [px, py, s] of c.pts) {
@@ -1117,20 +1337,21 @@ function toneCurves(D) {
       }
     };
     ids.forEach((id, i) => {
-      ghosts[i].setAttribute('d', pathOf(resampled[id], x, y));
+      ghosts[i].setAttribute('d', pathOf(curves[id], x, y));
       ghosts[i].style.opacity = id === cur ? 0 : 0.8;
       const l = D.curves[id].line, last = l[l.length - 1];
       ends[i].setAttribute('x', Math.min(x(last[0]), w - m.r)); ends[i].setAttribute('y', y(last[1]) - 8);
       ends[i].textContent = names[id].split(' · ')[0];
       ends[i].style.fill = id === cur ? 'var(--ink)' : 'var(--ink-3)';
     });
-    const target = resampled[cur], from = prevLine || target;
+    const target = curves[cur];
+    const show = () => { drawDots(); drawKnots(); main.setAttribute('d', pathOf(target, x, y)); };
     if (animate) {
-      dotsG.style.opacity = 0;
-      setTimeout(() => { drawDots(); dotsG.style.opacity = 1; }, REDUCE ? 0 : 300);
-      tween(container, 800, (k) => main.setAttribute('d', pathOf(target.map((v, i) => (v == null || from[i] == null) ? v : lerp(from[i], v, k)), x, y)));
-    } else { drawDots(); main.setAttribute('d', pathOf(target, x, y)); }
-    prevLine = target;
+      // Fade out, swap, fade in: in-between curves would mean nothing
+      for (const el of [dotsG, knotsG, shadeG, main]) el.style.opacity = 0;
+      clearTimeout(swapTimer);
+      swapTimer = setTimeout(() => { show(); for (const el of [dotsG, knotsG, shadeG, main]) el.style.opacity = 1; }, REDUCE ? 0 : 300);
+    } else show();
   }
   onResize(container, draw);
 }
@@ -1157,10 +1378,10 @@ function learning(D) {
     label(svg, '参考位置 →', { x: w - m.r, y: h - 4, 'text-anchor': 'end' });
     const testG = svgEl('g', {}, svg);
     for (const [px, py] of L.test) svgEl('circle', { cx: x(px).toFixed(1), cy: y(py).toFixed(1), r: 1.6, fill: 'var(--ink-3)', 'fill-opacity': 0.45 }, testG);
-    const others = [0, 1].map(() => svgEl('path', { fill: 'none', stroke: 'var(--ink-3)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }, svg));
     const seedG = svgEl('g', {}, svg);
     const main = svgEl('path', { fill: 'none', stroke: 'var(--ink)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
-    parts = { x, y, others, seedG, main };
+    const knotsG = svgEl('g', {}, svg);
+    parts = { x, y, seedG, main, knotsG };
     update(false);
   }
   const pathOf = (vals, x, y) => vals.map((v, i) => (i ? 'L' : 'M') + x(L.grid[i]).toFixed(1) + ',' + y(Math.max(yd[0] - 0.05, Math.min(yd[1] + 0.05, v))).toFixed(1)).join('');
@@ -1169,15 +1390,15 @@ function learning(D) {
     const fit = run.fits[model];
     const auto = n < 100 ? '3 个节点' : '5 个节点';
     $('#l-readout').innerHTML = fit
-      ? `<span>隐藏字的误差 <b>${fmtPct(fit.err, 2)}</b>（占中位覆盖率）</span><span>已做的字平均 <b>${run.mean_strokes}</b> 画</span><span>报告在这里会用 <b>${auto}</b></span>`
-      : '<span>字数太少，无法拟合这条曲线。</span>';
+      ? `<span>预测误差 <b>${fmtPct(fit.err, 2)}</b>（相对中位覆盖率）</span><span>已做字平均笔画 <b>${run.mean_strokes}</b></span><span>报告默认 <b>${auto}</b></span>`
+      : '<span>字数不足，无法拟合。</span>';
     if (!parts) return;
-    const { x, y, others, seedG, main } = parts;
+    const { x, y, seedG, main, knotsG } = parts;
     seedG.innerHTML = '';
     for (const [px, py] of run.seed) svgEl('circle', { cx: x(px).toFixed(1), cy: y(py).toFixed(1), r: n >= 300 ? 2 : 3, fill: 'var(--accent)', 'fill-opacity': n >= 300 ? 0.6 : 0.9 }, seedG);
-    const rest = ['linear', 'spline k3', 'spline k5'].filter((k) => k !== model);
-    rest.forEach((k, i) => { const f = run.fits[k]; others[i].setAttribute('d', f ? pathOf(f.curve, x, y) : ''); });
+    knotsG.innerHTML = '';
     if (!fit) { main.setAttribute('d', ''); return; }
+    for (const [kx, ky] of fit.knots) svgEl('circle', { cx: x(kx).toFixed(1), cy: y(ky).toFixed(1), r: 5, fill: 'var(--panel)', stroke: 'var(--ink)', 'stroke-width': 2 }, knotsG);
     const target = fit.curve, from = prevCurve || target;
     if (animate) tween(container, 650, (k) => main.setAttribute('d', pathOf(target.map((v, i) => lerp(from[i], v, k)), x, y)));
     else main.setAttribute('d', pathOf(target, x, y));
@@ -1265,18 +1486,24 @@ function flags(D) {
 function gallery(D) {
   const box = $('#gallery');
   const render = (which) => {
-    box.innerHTML = D.gallery[which].map((f) => `
-      <div class="fcard">
-        <div class="main">${glyphSVG(f.g, { frame: true })}</div>
-        <div class="info">
-          <span class="score ${f.score > 0 ? 'dark' : 'light'}">${f.score > 0 ? '+' : ''}${f.score.toFixed(1)}σ</span>
-          <span class="ch">${f.c} <span class="mono" style="font-size: 0.75rem; color: var(--ink-3)">${f.strokes ?? '?'} 画</span></span>
-          <span>覆盖率 <b class="mono">${fmtPct(f.actual)}</b></span>
-          <span>预期 <b class="mono">${fmtPct(f.expected)}</b> (${((f.actual - f.expected) / f.expected * 100 > 0 ? '+' : '')}${((f.actual - f.expected) / f.expected * 100).toFixed(0)}%)</span>
-          <span>位置 <span class="mono">${f.pos >= 0 ? '+' : ''}${f.pos.toFixed(2)}</span></span>
+    const sc = (v) => (v > 0 ? '+' : '') + v.toFixed(1);
+    box.innerHTML = D.gallery[which].map((f) => {
+      const dir = f.score > 0 ? 'dark' : 'light';
+      // The flagged glyph goes where its reference position puts it among the four neighbours
+      // The four neighbours share its reference position, so their order says little; the flagged glyph sits in the middle
+      const row = f.near.map((n) => ({ ...n, hit: false }));
+      row.splice(2, 0, { c: f.c, g: f.g, score: f.score, hit: true });
+      const rel = (f.actual - f.expected) / f.expected * 100;
+      return `
+      <div class="fcard" tabindex="0">
+        <div class="head">
+          <span class="score ${dir}">${sc(f.score)}σ</span>
+          <span class="ch">${f.c}</span>
+          <span>覆盖率 <b class="mono">${fmtPct(f.actual)}</b>，预期 <b class="mono">${fmtPct(f.expected)}</b>（${rel > 0 ? '+' : ''}${rel.toFixed(0)}%）</span>
         </div>
-        <div class="near"><span class="near-label">位置相同、拟合良好的字</span>${f.near.map((n) => `<figure><div class="g">${glyphSVG(n.g)}</div><figcaption>${n.score > 0 ? '+' : ''}${n.score.toFixed(1)}</figcaption></figure>`).join('')}</div>
-      </div>`).join('');
+        <div class="row">${row.map((n) => `<figure class="${n.hit ? 'hit ' + dir : ''}"><div class="g">${glyphSVG(n.g)}</div><figcaption><span class="c">${n.c}</span> ${sc(n.score)}</figcaption></figure>`).join('')}</div>
+      </div>`;
+    }).join('');
   };
   pair($('#g-dark'), $('#g-light'), (i) => render(i ? 'light' : 'dark'));
   render('dark');
@@ -1299,12 +1526,12 @@ function validation(D) {
   const splits = [
     ['一级 → 二、三级', '用 3500 个一级字拟合，预测 4600 个二、三级字。', (i) => rnd(i) > 0.43],
     ['3000 → 9169 其余', '用 3000 个字拟合，预测 9169 字符集中其余的 6169 个。', (i) => rnd(i + 7) > 0.33],
-    ['最深 / 最浅 10%', '隐藏参考排序的一端，检验曲线向外延伸的效果。', (i) => i >= N * 0.9],
-    ['最密 / 最简单 10%', '按笔画数隐藏字，检验是否随繁简产生偏差。', (i) => rnd(i + 3) > 0.9],
+    ['最深 / 最浅 10%', '隐藏参考排序的一端，检验外推。', (i) => i >= N * 0.9],
+    ['最密 / 最简单 10%', '按笔画数隐藏，检验与繁简相关的偏差。', (i) => rnd(i + 3) > 0.9],
   ];
   $('#splits').innerHTML = splits.map(([t, d, f]) => `<div class="split"><div class="cells">${Array.from({ length: N }, (_, i) => `<i class="${f(i) ? 'test' : ''}"></i>`).join('')}</div><span class="t">${t}</span><span class="d">${d}</span></div>`).join('');
   const lg = document.createElement('div'); lg.className = 'legend';
-  lg.innerHTML = '<span><i class="dot" style="background: var(--ink-3); opacity: .45"></i>用于拟合曲线的字</span><span><i class="dot" style="background: var(--accent)"></i>需要预测的隐藏字</span><span>格子按参考位置从浅到深排列。</span>';
+  lg.innerHTML = '<span><i class="dot" style="background: var(--ink-3); opacity: .45"></i>拟合用字</span><span><i class="dot" style="background: var(--accent)"></i>留出字</span><span>按参考位置由浅到深排列。</span>';
   $('#splits').before(lg);
 
   // Learning curve chart
